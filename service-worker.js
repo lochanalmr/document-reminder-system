@@ -1,4 +1,4 @@
-const CACHE_NAME = 'remindme-shell-v1';
+const CACHE_NAME = 'remindme-shell-v2';
 const APP_SHELL = [
     './',
     './index.html',
@@ -8,8 +8,8 @@ const APP_SHELL = [
     './supabase-sync.js',
     './manifest.webmanifest',
     './favicon.svg',
-    './icons/icon-192.png',
-    './icons/icon-512.png'
+    './icons/icon-192.png?v=2',
+    './icons/icon-512.png?v=2'
 ];
 const APP_SHELL_PATHS = new Set(APP_SHELL.map((path) => new URL(path, self.location).pathname));
 
