@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RemindMe</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans antialiased min-h-screen flex flex-col">
+
+    <!-- Top Navigation Header -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-4">
+            <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg font-bold text-slate-900 leading-tight">RemindMe</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">File Management and Reminder System</p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-3">
+                <div id="storageBadge" class="hidden sm:flex items-center gap-1.5 text-xs font-medium text-slate-600 bg-slate-100 px-3 py-1.5 rounded-full">
+                    <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                    <span id="docCountText">0 documents</span>
+                </div>
+                <button id="scrollToUploadBtn" class="sm:hidden inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3 py-2 rounded-lg transition">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                    </svg>
+                    Upload
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 flex-1">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
+
+            <!-- Left Column: Upload Form -->
+            <section id="uploadSection" class="lg:col-span-4 xl:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6 lg:sticky lg:top-24">
+                <div class="flex items-center justify-between mb-4">
+                    <h2 class="text-base font-semibold text-slate-900">Upload Document</h2>
+                    <span class="text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">JPG • PNG • PDF</span>
+                </div>
+
+                <form id="uploadForm" class="space-y-4" novalidate>
+                    <!-- Drag & Drop File Area -->
+                    <div>
+                        <label class="block text-xs font-medium text-slate-700 mb-1.5">Document File <span class="text-rose-500">*</span></label>
+                        <div id="dropzone" tabindex="0" role="button" aria-label="Upload document file"
+                             class="relative border-2 border-dashed border-slate-300 rounded-xl p-5 text-center cursor-pointer transition-all duration-150 hover:border-indigo-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/40">
+                            <input type="file" id="fileInput" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" class="hidden">
+
+                            <!-- Empty Dropzone Prompt -->
+                            <div id="dropzonePrompt" class="flex flex-col items-center justify-center py-2">
+                                <div class="w-11 h-11 rounded-full bg-indigo-50 text-indigo-600 flex items-center justify-center mb-3">
+                                    <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                                    </svg>
+                                </div>
+                                <p class="text-sm font-medium text-slate-700">
+                                    <span class="text-indigo-600 hover:underline">Click to browse</span> or drag & drop
+                                </p>
+                                <p class="text-xs text-slate-400 mt-1">JPG, JPEG, PNG, or PDF</p>
+                            </div>
+
+                            <!-- Selected File Thumbnail Preview -->
+                            <div id="filePreviewArea" class="hidden animate-fade-in">
+                                <div class="relative rounded-lg overflow-hidden bg-slate-100 border border-slate-200 mb-2.5 flex items-center justify-center h-36">
+                                    <img id="imagePreview" src="" alt="Preview" class="hidden w-full h-full object-contain">
+                                    <div id="pdfPreviewBadge" class="hidden flex-col items-center justify-center text-rose-600 p-4">
+                                        <svg class="w-12 h-12 mb-1" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+                                        </svg>
+                                        <span class="text-xs font-semibold uppercase tracking-wide">PDF Document</span>
+                                    </div>
+                                    <button type="button" id="clearFileBtn" title="Remove selected file"
+                                            class="absolute top-2 right-2 bg-slate-900/75 hover:bg-slate-900 text-white rounded-full p-1.5 transition">
+                                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24">
+                                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                                        </svg>
+                                    </button>
+                                </div>
+                                <p id="selectedFileName" class="text-xs font-medium text-slate-700 truncate px-1"></p>
+                                <p id="selectedFileMeta" class="text-[11px] text-slate-400 mt-0.5"></p>
+                            </div>
+                        </div>
+                        <p id="fileError" class="hidden text-xs text-rose-600 mt-1.5 font-medium"></p>
+                    </div>
+
+                    <!-- Document Title -->
+                    <div>
+                        <label for="docTitle" class="block text-xs font-medium text-slate-700 mb-1.5">
+                            Document Title <span class="text-slate-400 font-normal">(auto-fills from file)</span>
+                        </label>
+                        <input type="text" id="docTitle" placeholder="e.g., Electricity Bill - Dec 2026"
+                               class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition">
+                    </div>
+
+                    <!-- User-Specified Date -->
+                    <div>
+                        <label for="docDate" class="block text-xs font-medium text-slate-700 mb-1.5">
+                            Reminder Date <span class="text-rose-500">*</span>
+                        </label>
+                        <input type="date" id="docDate" required
+                               class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition">
+                        <p id="dateError" class="hidden text-xs text-rose-600 mt-1.5 font-medium"></p>
+                    </div>
+
+                    <!-- Optional Category / Tag -->
+                    <div>
+                        <label for="docTag" class="block text-xs font-medium text-slate-700 mb-1.5">
+                            Category / Tag <span class="text-slate-400 font-normal">(optional)</span>
+                        </label>
+                        <input type="text" id="docTag" list="tagSuggestions" placeholder="e.g., Bills, Warranty, Medical, Receipts"
+                               class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition">
+                        <datalist id="tagSuggestions">
+                            <option value="Bills">
+                            <option value="Warranty">
+                            <option value="Medical">
+                            <option value="Receipts">
+                            <option value="Contracts">
+                            <option value="Personal">
+                        </datalist>
+                        <!-- Quick-select category pills -->
+                        <div class="flex flex-wrap gap-1.5 mt-2" id="quickTagPills">
+                            <button type="button" data-quick-tag="Bills" class="text-[11px] font-medium px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer">Bills</button>
+                            <button type="button" data-quick-tag="Warranty" class="text-[11px] font-medium px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer">Warranty</button>
+                            <button type="button" data-quick-tag="Medical" class="text-[11px] font-medium px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer">Medical</button>
+                            <button type="button" data-quick-tag="Receipts" class="text-[11px] font-medium px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer">Receipts</button>
+                            <button type="button" data-quick-tag="Contracts" class="text-[11px] font-medium px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer">Contracts</button>
+                            <button type="button" data-quick-tag="Personal" class="text-[11px] font-medium px-2.5 py-1 rounded-full border border-slate-200 bg-slate-50 text-slate-600 hover:border-indigo-300 hover:bg-indigo-50 hover:text-indigo-700 transition cursor-pointer">Personal</button>
+                        </div>
+                    </div>
+
+                    <!-- Short Note -->
+                    <div>
+                        <label for="docNote" class="block text-xs font-medium text-slate-700 mb-1.5">
+                            Notes <span class="text-slate-400 font-normal">(optional)</span>
+                        </label>
+                        <textarea id="docNote" rows="2" placeholder="Add a short note or reference number..."
+                                  class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition resize-none"></textarea>
+                    </div>
+
+                    <!-- Submit Button -->
+                    <button type="submit" id="submitBtn"
+                            class="w-full bg-indigo-600 hover:bg-indigo-700 active:scale-[0.99] text-white font-semibold text-sm py-3 px-4 rounded-xl shadow-sm hover:shadow transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                        Add to Timeline
+                    </button>
+                </form>
+            </section>
+
+            <!-- Right Column: Reminder Timeline & Library -->
+            <section class="lg:col-span-8 xl:col-span-8 space-y-4">
+                <!-- Controls Toolbar -->
+                <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-3">
+                    <div class="flex flex-col sm:flex-row gap-3">
+                        <!-- Search Bar -->
+                        <div class="relative flex-1">
+                            <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                            </svg>
+                            <input type="text" id="searchInput" placeholder="Search reminders by title, tag, or notes..."
+                                   class="w-full pl-10 pr-4 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition">
+                        </div>
+
+                        <!-- View Mode Toggle -->
+                        <div class="flex items-center bg-slate-100 p-1 rounded-xl self-start sm:self-auto shrink-0">
+                            <button type="button" id="timelineViewBtn" title="Vertical Timeline view"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition bg-white text-slate-900 shadow-sm cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01" />
+                                </svg>
+                                Timeline
+                            </button>
+                            <button type="button" id="gridViewBtn" title="Grid view"
+                                    class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition text-slate-600 hover:text-slate-900 cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1V5zM14 5a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1V5zM4 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1H5a1 1 0 01-1-1v-4zM14 15a1 1 0 011-1h4a1 1 0 011 1v4a1 1 0 01-1 1h-4a1 1 0 01-1-1v-4z" />
+                                </svg>
+                                Grid
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Quick Filter Chips (Status + Dynamic Category Tags) -->
+                    <div id="filterChipsRow" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
+                        <button type="button" data-status-filter="all" class="status-chip text-xs font-medium px-3 py-1 rounded-full transition cursor-pointer bg-slate-900 text-white">All</button>
+                        <button type="button" data-status-filter="overdue" class="status-chip text-xs font-medium px-3 py-1 rounded-full transition cursor-pointer bg-rose-50 text-rose-700 hover:bg-rose-100">Overdue</button>
+                        <button type="button" data-status-filter="today" class="status-chip text-xs font-medium px-3 py-1 rounded-full transition cursor-pointer bg-amber-50 text-amber-700 hover:bg-amber-100">Today</button>
+                        <button type="button" data-status-filter="upcoming" class="status-chip text-xs font-medium px-3 py-1 rounded-full transition cursor-pointer bg-indigo-50 text-indigo-700 hover:bg-indigo-100">Upcoming</button>
+                        <span id="dynamicTagChips" class="contents"></span>
+                    </div>
+
+                    <!-- Filters Row -->
+                    <div class="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
+                        <div class="flex flex-wrap items-center gap-2.5">
+                            <!-- Month Filter -->
+                            <div class="flex items-center gap-1.5">
+                                <label for="monthFilter" class="text-xs font-medium text-slate-500">Month:</label>
+                                <select id="monthFilter" class="text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-indigo-500">
+                                    <option value="all">All dates</option>
+                                </select>
+                            </div>
+
+                            <!-- Specific Date Filter -->
+                            <div class="flex items-center gap-1.5">
+                                <label for="exactDateFilter" class="text-xs font-medium text-slate-500">Date:</label>
+                                <input type="date" id="exactDateFilter" class="text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-indigo-500">
+                            </div>
+
+                            <!-- Clear Filters -->
+                            <button type="button" id="clearFiltersBtn" class="hidden text-xs font-medium text-indigo-600 hover:text-indigo-800 px-2 py-1 rounded-lg hover:bg-indigo-50 transition cursor-pointer">
+                                Reset filters
+                            </button>
+                        </div>
+
+                        <!-- Sort Dropdown -->
+                        <div class="flex items-center gap-1.5">
+                            <label for="sortSelect" class="text-xs font-medium text-slate-500">Order:</label>
+                            <select id="sortSelect" class="text-xs font-medium text-slate-700 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-indigo-500">
+                                <option value="date-asc">Soonest First (Chronological)</option>
+                                <option value="date-desc">Latest First (Newest Date)</option>
+                            </select>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Document Count / Active Status -->
+                <div class="flex items-center justify-between px-1">
+                    <p id="resultsSummary" class="text-xs font-medium text-slate-500">Loading timeline...</p>
+                </div>
+
+                <!-- Vertical Timeline View Container (Default Primary View) -->
+                <div id="timelineViewContainer" class="relative hidden"></div>
+
+                <!-- Document Grid Container (Card View) -->
+                <div id="gridViewContainer" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4 hidden"></div>
+
+                <!-- Empty State -->
+                <div id="emptyState" class="bg-white rounded-2xl border border-slate-200/80 border-dashed p-10 sm:p-14 text-center hidden">
+                    <div class="w-16 h-16 rounded-2xl bg-indigo-50 text-indigo-500 flex items-center justify-center mx-auto mb-4">
+                        <svg class="w-8 h-8" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                        </svg>
+                    </div>
+                    <h3 id="emptyStateTitle" class="text-base font-semibold text-slate-900">Your reminder timeline is empty</h3>
+                    <p id="emptyStateSubtitle" class="text-sm text-slate-500 mt-1 max-w-sm mx-auto">
+                        Upload your first JPG, PNG, or PDF document on the left with a reminder date to see it appear along the timeline.
+                    </p>
+                    <button type="button" id="addSamplesBtn" class="mt-5 inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold transition cursor-pointer">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4" />
+                        </svg>
+                        Add Sample Reminders
+                    </button>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Full Preview & Edit Modal -->
+    <div id="previewModal" class="fixed inset-0 z-50 hidden items-center justify-center p-3 sm:p-6 bg-slate-900/75 backdrop-blur-xs">
+        <div class="bg-white rounded-2xl shadow-2xl w-full max-w-5xl max-h-[92vh] flex flex-col lg:flex-row overflow-hidden animate-fade-in">
+            <!-- Media Preview Area -->
+            <div class="flex-1 bg-slate-950 relative flex items-center justify-center min-h-[260px] max-h-[50vh] lg:max-h-[92vh] overflow-auto p-2">
+                <button type="button" id="closeModalBtnMobile" aria-label="Close preview"
+                        class="lg:hidden absolute top-3 right-3 z-10 p-2 rounded-full bg-slate-900/80 text-white hover:bg-slate-800 transition cursor-pointer">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+                <img id="modalImage" src="" alt="Document Preview" class="hidden max-w-full max-h-full object-contain rounded-lg">
+                <iframe id="modalPdfFrame" src="" title="PDF Preview" class="hidden w-full h-full min-h-[380px] lg:min-h-[600px] bg-white rounded-lg"></iframe>
+            </div>
+
+            <!-- Metadata & Edit Panel -->
+            <div class="w-full lg:w-80 xl:w-96 flex flex-col bg-white border-t lg:border-t-0 lg:border-l border-slate-200 max-h-[42vh] lg:max-h-[92vh] overflow-y-auto">
+                <div class="px-5 py-4 border-b border-slate-100 flex items-center justify-between shrink-0">
+                    <h3 class="text-sm font-semibold text-slate-900">Reminder Details</h3>
+                    <button type="button" id="closeModalBtn" aria-label="Close preview"
+                            class="hidden lg:inline-flex p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer">
+                        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                        </svg>
+                    </button>
+                </div>
+
+                <form id="editDocForm" class="p-5 space-y-4 flex-1">
+                    <input type="hidden" id="editDocId">
+
+                    <div>
+                        <label for="editTitle" class="block text-xs font-medium text-slate-700 mb-1">Title</label>
+                        <input type="text" id="editTitle" required
+                               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label for="editDate" class="block text-xs font-medium text-slate-700 mb-1">Reminder Date</label>
+                        <input type="date" id="editDate" required
+                               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label for="editTag" class="block text-xs font-medium text-slate-700 mb-1">Category / Tag</label>
+                        <input type="text" id="editTag" list="tagSuggestions" placeholder="Optional tag"
+                               class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none">
+                    </div>
+
+                    <div>
+                        <label for="editNote" class="block text-xs font-medium text-slate-700 mb-1">Notes</label>
+                        <textarea id="editNote" rows="3" placeholder="Optional note..."
+                                  class="w-full rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-800 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none resize-none"></textarea>
+                    </div>
+
+                    <div class="bg-slate-50 rounded-xl p-3 space-y-1.5 text-xs text-slate-600 border border-slate-100">
+                        <div class="flex justify-between gap-2">
+                            <span class="text-slate-400">Filename</span>
+                            <span id="modalFileName" class="font-medium text-slate-700 truncate text-right"></span>
+                        </div>
+                        <div class="flex justify-between gap-2">
+                            <span class="text-slate-400">Type / Size</span>
+                            <span id="modalFileMeta" class="font-medium text-slate-700"></span>
+                        </div>
+                        <div class="flex justify-between gap-2">
+                            <span class="text-slate-400">Uploaded</span>
+                            <span id="modalUploadedAt" class="font-medium text-slate-700"></span>
+                        </div>
+                    </div>
+
+                    <div class="pt-2 flex flex-col gap-2">
+                        <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold py-2.5 px-4 rounded-xl transition cursor-pointer">
+                            Save Changes
+                        </button>
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" id="modalDownloadBtn" class="inline-flex items-center justify-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
+                                </svg>
+                                Download
+                            </button>
+                            <button type="button" id="modalDeleteBtn" class="inline-flex items-center justify-center gap-1.5 border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
+                                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                </svg>
+                                Delete
+                            </button>
+                        </div>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- Custom Delete Confirmation Modal (replaces native confirm()) -->
+    <div id="deleteConfirmModal" class="fixed inset-0 z-[60] hidden items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
+        <div class="bg-white rounded-2xl shadow-xl max-w-sm w-full p-6 animate-fade-in">
+            <div class="w-11 h-11 rounded-full bg-rose-100 text-rose-600 flex items-center justify-center mb-4">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                </svg>
+            </div>
+            <h3 class="text-base font-semibold text-slate-900">Delete document?</h3>
+            <p class="text-sm text-slate-500 mt-1">Are you sure you want to permanently remove <span id="deleteDocName" class="font-medium text-slate-700"></span>? This cannot be undone.</p>
+            <div class="mt-5 flex items-center justify-end gap-2.5">
+                <button type="button" id="cancelDeleteBtn" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">Cancel</button>
+                <button type="button" id="confirmDeleteBtn" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition cursor-pointer">Delete</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Toast Notification Container -->
+    <div id="toastContainer" class="fixed bottom-5 right-5 z-[70] flex flex-col gap-2 pointer-events-none"></div>
+
+    <script src="app.js"></script>
+</body>
+</html>
