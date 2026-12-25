@@ -81,6 +81,16 @@ let objectUrlCache = new Map(); // doc.id -> objectURL for thumbnails
 let modalObjectUrl = null;
 let pendingDeleteId = null;
 
+// Cloud Auth & Sync state
+const cloud = window.RemindMeCloud || null;
+let currentSession = null;
+let currentUser = null;
+let realtimeChannel = null;
+let realtimeRefreshTimer = null;
+let authMode = 'signin'; // 'signin' | 'signup'
+let pendingMigrationDocs = [];
+let isLoadingDocuments = false;
+
 // Upload form elements
 const uploadForm = document.getElementById('uploadForm');
 const dropzone = document.getElementById('dropzone');
@@ -143,6 +153,29 @@ const deleteConfirmModal = document.getElementById('deleteConfirmModal');
 const deleteDocName = document.getElementById('deleteDocName');
 const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
 const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
+
+// Auth & Sync UI elements
+const syncStatusDot = document.getElementById('syncStatusDot');
+const syncModeText = document.getElementById('syncModeText');
+const openAuthBtn = document.getElementById('openAuthBtn');
+const accountChip = document.getElementById('accountChip');
+const accountEmailText = document.getElementById('accountEmailText');
+const signOutBtn = document.getElementById('signOutBtn');
+const migrateBanner = document.getElementById('migrateBanner');
+const migrateBannerText = document.getElementById('migrateBannerText');
+const dismissMigrateBtn = document.getElementById('dismissMigrateBtn');
+const confirmMigrateBtn = document.getElementById('confirmMigrateBtn');
+const authModal = document.getElementById('authModal');
+const authModalTitle = document.getElementById('authModalTitle');
+const authModalSubtitle = document.getElementById('authModalSubtitle');
+const closeAuthModalBtn = document.getElementById('closeAuthModalBtn');
+const authTabSignIn = document.getElementById('authTabSignIn');
+const authTabSignUp = document.getElementById('authTabSignUp');
+const authForm = document.getElementById('authForm');
+const authEmailInput = document.getElementById('authEmail');
+const authPasswordInput = document.getElementById('authPassword');
+const authMessage = document.getElementById('authMessage');
+const authSubmitBtn = document.getElementById('authSubmitBtn');
 
 // ============================================================
 // 3. Utility Helpers
@@ -249,6 +282,7 @@ function escapeHtml(str = '') {
 }
 
 function getObjectUrlForDoc(doc) {
+    if (doc.previewUrl) return doc.previewUrl;
     if (objectUrlCache.has(doc.id)) return objectUrlCache.get(doc.id);
     if (!doc.fileBlob) return '';
     const url = URL.createObjectURL(doc.fileBlob);
@@ -261,6 +295,11 @@ function revokeDocObjectUrl(id) {
         URL.revokeObjectURL(objectUrlCache.get(id));
         objectUrlCache.delete(id);
     }
+}
+
+function clearAllObjectUrls() {
+    objectUrlCache.forEach(url => URL.revokeObjectURL(url));
+    objectUrlCache.clear();
 }
 
 function showToast(message, type = 'success') {
@@ -448,7 +487,7 @@ uploadForm.addEventListener('submit', async (e) => {
     submitBtn.disabled = true;
 
     try {
-        const newDoc = {
+        let newDoc = {
             id: (crypto && crypto.randomUUID) ? crypto.randomUUID() : `doc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
             title: docTitleInput.value.trim() || stripExtension(selectedFile.name) || 'Untitled Document',
             docDate: docDateInput.value,
@@ -461,16 +500,21 @@ uploadForm.addEventListener('submit', async (e) => {
             uploadedAt: Date.now()
         };
 
-        await saveDocumentToDB(newDoc);
+        if (currentUser && cloud) {
+            newDoc = await cloud.uploadNewDocument(newDoc, currentUser.id);
+        } else {
+            await saveDocumentToDB(newDoc);
+        }
+
         documents.push(newDoc);
         resetUploadForm();
         populateMonthFilter();
         renderDynamicTagChips();
         renderDocuments();
-        showToast('Document added to your timeline!');
+        showToast(currentUser ? 'Document uploaded & synced!' : 'Document added locally!');
     } catch (err) {
         console.error('Failed to save document:', err);
-        showToast('Could not save file. Storage may be full.', 'error');
+        showToast(currentUser ? (err.message || 'Could not upload document to cloud.') : 'Could not save file. Storage may be full.', 'error');
     } finally {
         submitBtn.disabled = false;
     }
@@ -869,20 +913,32 @@ addSamplesBtn.addEventListener('click', async () => {
         }
     ];
 
-    for (const s of samples) {
-        const doc = {
-            id: (crypto && crypto.randomUUID) ? crypto.randomUUID() : `sample_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-            ...s,
-            fileSize: s.fileBlob.size,
-            uploadedAt: Date.now()
-        };
-        await saveDocumentToDB(doc);
-        documents.push(doc);
+    addSamplesBtn.disabled = true;
+    try {
+        for (const s of samples) {
+            let doc = {
+                id: (crypto && crypto.randomUUID) ? crypto.randomUUID() : `sample_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+                ...s,
+                fileSize: s.fileBlob.size,
+                uploadedAt: Date.now()
+            };
+            if (currentUser && cloud) {
+                doc = await cloud.uploadNewDocument(doc, currentUser.id);
+            } else {
+                await saveDocumentToDB(doc);
+            }
+            documents.push(doc);
+        }
+        populateMonthFilter();
+        renderDynamicTagChips();
+        renderDocuments();
+        showToast(currentUser ? 'Sample reminders synced to cloud!' : 'Sample reminders added to timeline!');
+    } catch (err) {
+        console.error('Failed to add samples:', err);
+        showToast('Could not add sample reminders.', 'error');
+    } finally {
+        addSamplesBtn.disabled = false;
     }
-    populateMonthFilter();
-    renderDynamicTagChips();
-    renderDocuments();
-    showToast('Sample reminders added to timeline!');
 });
 
 // Event delegation for document actions
@@ -964,23 +1020,38 @@ clearFiltersBtn.addEventListener('click', () => {
 // ============================================================
 // 6. Preview Modal, Edit, Download & Delete
 // ============================================================
-function openPreviewModal(doc) {
+async function openPreviewModal(doc) {
     if (modalObjectUrl) {
         URL.revokeObjectURL(modalObjectUrl);
         modalObjectUrl = null;
     }
 
-    modalObjectUrl = URL.createObjectURL(doc.fileBlob);
+    let mediaUrl = '';
+    if (doc.fileBlob) {
+        modalObjectUrl = URL.createObjectURL(doc.fileBlob);
+        mediaUrl = modalObjectUrl;
+    } else if (doc.previewUrl) {
+        mediaUrl = doc.previewUrl;
+    } else if (doc.storagePath && cloud) {
+        try {
+            mediaUrl = await cloud.getSignedUrl(doc.storagePath, 3600);
+            doc.previewUrl = mediaUrl;
+        } catch (err) {
+            console.error('Could not load signed preview URL:', err);
+            showToast('Could not load file preview.', 'error');
+        }
+    }
+
     const isPdf = getShortType(doc.fileType, doc.fileName) === 'PDF';
 
     if (isPdf) {
         modalImage.classList.add('hidden');
-        modalPdfFrame.src = modalObjectUrl;
+        modalPdfFrame.src = mediaUrl;
         modalPdfFrame.classList.remove('hidden');
     } else {
         modalPdfFrame.classList.add('hidden');
         modalPdfFrame.src = '';
-        modalImage.src = modalObjectUrl;
+        modalImage.src = mediaUrl;
         modalImage.classList.remove('hidden');
     }
 
@@ -1028,26 +1099,45 @@ editDocForm.addEventListener('submit', async (e) => {
     doc.note = editNote.value.trim();
 
     try {
-        await saveDocumentToDB(doc);
+        if (currentUser && cloud) {
+            const updated = await cloud.updateDocumentMetadata(doc);
+            Object.assign(doc, updated);
+        } else {
+            await saveDocumentToDB(doc);
+        }
         populateMonthFilter();
         renderDynamicTagChips();
         renderDocuments();
-        showToast('Reminder updated & re-ordered.');
+        showToast(currentUser ? 'Reminder updated & synced.' : 'Reminder updated & re-ordered.');
     } catch (err) {
         console.error('Failed to update document:', err);
         showToast('Failed to update document.', 'error');
     }
 });
 
-function downloadDocument(doc) {
-    const url = URL.createObjectURL(doc.fileBlob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = doc.fileName || `${doc.title}.${getShortType(doc.fileType).toLowerCase()}`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+async function downloadDocument(doc) {
+    try {
+        let blob = doc.fileBlob;
+        if (!blob && doc.storagePath && cloud) {
+            blob = await cloud.downloadFileBlob(doc.storagePath);
+            doc.fileBlob = blob;
+        }
+        if (!blob) {
+            showToast('File data not available.', 'error');
+            return;
+        }
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = doc.fileName || `${doc.title}.${getShortType(doc.fileType).toLowerCase()}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+        console.error('Download failed:', err);
+        showToast('Could not download file.', 'error');
+    }
 }
 
 modalDownloadBtn.addEventListener('click', () => {
@@ -1084,7 +1174,12 @@ confirmDeleteBtn.addEventListener('click', async () => {
     closeDeleteConfirm();
 
     try {
-        await deleteDocumentFromDB(idToDelete);
+        const docToDelete = documents.find(d => d.id === idToDelete);
+        if (currentUser && cloud && docToDelete) {
+            await cloud.deleteDocument(docToDelete);
+        } else {
+            await deleteDocumentFromDB(idToDelete);
+        }
         revokeDocObjectUrl(idToDelete);
         documents = documents.filter(d => d.id !== idToDelete);
         if (editDocId.value === idToDelete && !previewModal.classList.contains('hidden')) {
@@ -1093,7 +1188,7 @@ confirmDeleteBtn.addEventListener('click', async () => {
         populateMonthFilter();
         renderDynamicTagChips();
         renderDocuments();
-        showToast('Document deleted.');
+        showToast(currentUser ? 'Document deleted from cloud.' : 'Document deleted.');
     } catch (err) {
         console.error('Failed to delete document:', err);
         showToast('Could not delete document.', 'error');
@@ -1103,7 +1198,9 @@ confirmDeleteBtn.addEventListener('click', async () => {
 // Keyboard Escape support
 document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
-        if (!deleteConfirmModal.classList.contains('hidden')) {
+        if (!authModal.classList.contains('hidden')) {
+            closeAuthModal();
+        } else if (!deleteConfirmModal.classList.contains('hidden')) {
             closeDeleteConfirm();
         } else if (!previewModal.classList.contains('hidden')) {
             closePreviewModal();
@@ -1112,20 +1209,257 @@ document.addEventListener('keydown', (e) => {
 });
 
 // ============================================================
-// 7. Initialization
+// 7. Authentication, Cloud Sync & Local Migration
 // ============================================================
-async function initApp() {
-    docDateInput.value = getTodayISO();
-    try {
-        documents = await getAllDocumentsFromDB();
-    } catch (err) {
-        console.error('IndexedDB load error:', err);
-        showToast('Could not open local storage database.', 'error');
-        documents = [];
+function updateAuthUI() {
+    if (currentUser) {
+        openAuthBtn.classList.add('hidden');
+        accountChip.classList.remove('hidden');
+        accountChip.classList.add('flex');
+        accountEmailText.textContent = currentUser.email || 'Signed in';
+        syncStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
+        syncModeText.textContent = 'Synced';
+    } else {
+        openAuthBtn.classList.remove('hidden');
+        accountChip.classList.add('hidden');
+        accountChip.classList.remove('flex');
+        syncStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
+        syncModeText.textContent = 'Local only';
+        migrateBanner.classList.add('hidden');
     }
+}
+
+function setAuthMode(mode) {
+    authMode = mode;
+    authMessage.classList.add('hidden');
+    const isSignIn = mode === 'signin';
+
+    authTabSignIn.className = `py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer ${isSignIn ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+    authTabSignUp.className = `py-1.5 text-xs font-semibold rounded-lg transition cursor-pointer ${!isSignIn ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'}`;
+    authModalTitle.textContent = isSignIn ? 'Sign in to RemindMe' : 'Create your account';
+    authModalSubtitle.textContent = isSignIn
+        ? 'Sync your documents and reminders across all your devices.'
+        : 'Start syncing your reminders privately in the cloud.';
+    authSubmitBtn.textContent = isSignIn ? 'Sign In' : 'Create Account';
+    authPasswordInput.setAttribute('autocomplete', isSignIn ? 'current-password' : 'new-password');
+}
+
+function showAuthMessage(text, type = 'error') {
+    authMessage.textContent = text;
+    authMessage.className = `rounded-xl px-3.5 py-2.5 text-xs font-medium ${
+        type === 'error'
+            ? 'bg-rose-50 text-rose-700 border border-rose-200'
+            : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+    }`;
+}
+
+function openAuthModal(defaultMode = 'signin') {
+    setAuthMode(defaultMode);
+    authForm.reset();
+    authModal.classList.remove('hidden');
+    authModal.classList.add('flex');
+    document.body.style.overflow = 'hidden';
+    setTimeout(() => authEmailInput.focus(), 50);
+}
+
+function closeAuthModal() {
+    authModal.classList.add('hidden');
+    authModal.classList.remove('flex');
+    document.body.style.overflow = '';
+}
+
+openAuthBtn.addEventListener('click', () => openAuthModal('signin'));
+closeAuthModalBtn.addEventListener('click', closeAuthModal);
+authModal.addEventListener('click', (e) => {
+    if (e.target === authModal) closeAuthModal();
+});
+authTabSignIn.addEventListener('click', () => setAuthMode('signin'));
+authTabSignUp.addEventListener('click', () => setAuthMode('signup'));
+
+authForm.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    if (!cloud || !cloud.isConfigured()) {
+        showAuthMessage('Cloud sync is not configured. Check config.js.');
+        return;
+    }
+
+    const email = authEmailInput.value.trim();
+    const password = authPasswordInput.value;
+    if (!email || !password) return;
+
+    authMessage.classList.add('hidden');
+    authSubmitBtn.disabled = true;
+    authSubmitBtn.textContent = authMode === 'signin' ? 'Signing in...' : 'Creating account...';
+
+    try {
+        if (authMode === 'signin') {
+            await cloud.signInWithPassword(email, password);
+            closeAuthModal();
+            showToast('Signed in! Syncing your reminders...');
+        } else {
+            const data = await cloud.signUpWithPassword(email, password);
+            if (data.session) {
+                closeAuthModal();
+                showToast('Account created & signed in!');
+            } else {
+                showAuthMessage('Account created! Please check your email inbox to confirm your address, then sign in.', 'success');
+                setAuthMode('signin');
+            }
+        }
+    } catch (err) {
+        console.error('Auth error:', err);
+        showAuthMessage(err.message || 'Authentication failed. Please try again.', 'error');
+    } finally {
+        authSubmitBtn.disabled = false;
+        authSubmitBtn.textContent = authMode === 'signin' ? 'Sign In' : 'Create Account';
+    }
+});
+
+signOutBtn.addEventListener('click', async () => {
+    if (!cloud) return;
+    try {
+        await cloud.signOut();
+        showToast('Signed out. Switched back to local mode.');
+    } catch (err) {
+        console.error('Sign out error:', err);
+        showToast('Could not sign out.', 'error');
+    }
+});
+
+async function checkPendingLocalMigration() {
+    if (!currentUser) {
+        pendingMigrationDocs = [];
+        migrateBanner.classList.add('hidden');
+        return;
+    }
+    try {
+        const localDocs = await getAllDocumentsFromDB();
+        pendingMigrationDocs = localDocs || [];
+        if (pendingMigrationDocs.length > 0) {
+            const count = pendingMigrationDocs.length;
+            migrateBannerText.textContent = `We found ${count} local ${count === 1 ? 'reminder' : 'reminders'} on this device. Upload them to sync everywhere.`;
+            migrateBanner.classList.remove('hidden');
+        } else {
+            migrateBanner.classList.add('hidden');
+        }
+    } catch (err) {
+        console.warn('Could not check local DB for migration:', err);
+    }
+}
+
+dismissMigrateBtn.addEventListener('click', () => {
+    migrateBanner.classList.add('hidden');
+});
+
+confirmMigrateBtn.addEventListener('click', async () => {
+    if (!currentUser || !cloud || pendingMigrationDocs.length === 0) return;
+
+    confirmMigrateBtn.disabled = true;
+    const total = pendingMigrationDocs.length;
+    let uploaded = 0;
+
+    try {
+        for (const localDoc of pendingMigrationDocs) {
+            confirmMigrateBtn.textContent = `Uploading ${uploaded + 1}/${total}...`;
+            await cloud.uploadNewDocument(localDoc, currentUser.id);
+            await deleteDocumentFromDB(localDoc.id);
+            uploaded++;
+        }
+        pendingMigrationDocs = [];
+        migrateBanner.classList.add('hidden');
+        await loadActiveDocuments();
+        showToast(`Synced ${uploaded} local ${uploaded === 1 ? 'reminder' : 'reminders'} to your account!`);
+    } catch (err) {
+        console.error('Migration error:', err);
+        showToast(`Uploaded ${uploaded}/${total}. Error: ${err.message || 'Unknown error'}`, 'error');
+        await checkPendingLocalMigration();
+        await loadActiveDocuments();
+    } finally {
+        confirmMigrateBtn.disabled = false;
+        confirmMigrateBtn.textContent = 'Upload & sync';
+    }
+});
+
+function setupRealtimeSync() {
+    if (realtimeChannel && cloud) {
+        cloud.unsubscribeChannel(realtimeChannel);
+        realtimeChannel = null;
+    }
+    if (!currentUser || !cloud) return;
+
+    realtimeChannel = cloud.subscribeToDocuments(currentUser.id, () => {
+        clearTimeout(realtimeRefreshTimer);
+        realtimeRefreshTimer = setTimeout(() => {
+            loadActiveDocuments({ silent: true });
+        }, 350);
+    });
+}
+
+async function loadActiveDocuments({ silent = false } = {}) {
+    if (isLoadingDocuments) return;
+    isLoadingDocuments = true;
+    if (!silent) {
+        resultsSummary.textContent = currentUser ? 'Syncing reminders...' : 'Loading timeline...';
+    }
+
+    try {
+        clearAllObjectUrls();
+        if (currentUser && cloud) {
+            documents = await cloud.fetchDocuments();
+        } else {
+            documents = await getAllDocumentsFromDB();
+        }
+    } catch (err) {
+        console.error('Failed to load documents:', err);
+        if (!silent) {
+            showToast(currentUser ? 'Could not sync with cloud.' : 'Could not open local storage database.', 'error');
+        }
+        documents = [];
+    } finally {
+        isLoadingDocuments = false;
+    }
+
     populateMonthFilter();
     renderDynamicTagChips();
     renderDocuments();
+}
+
+async function applySession(session) {
+    const prevUserId = currentUser ? currentUser.id : null;
+    currentSession = session || null;
+    currentUser = currentSession ? currentSession.user : null;
+    const nextUserId = currentUser ? currentUser.id : null;
+
+    updateAuthUI();
+
+    if (prevUserId !== nextUserId) {
+        setupRealtimeSync();
+        await loadActiveDocuments();
+        await checkPendingLocalMigration();
+    }
+}
+
+// ============================================================
+// 8. Initialization
+// ============================================================
+async function initApp() {
+    docDateInput.value = getTodayISO();
+    updateAuthUI();
+
+    if (cloud && cloud.isConfigured()) {
+        currentSession = await cloud.getSession();
+        currentUser = currentSession ? currentSession.user : null;
+        updateAuthUI();
+        setupRealtimeSync();
+        await loadActiveDocuments();
+        await checkPendingLocalMigration();
+
+        cloud.onAuthStateChange((_event, session) => {
+            applySession(session);
+        });
+    } else {
+        await loadActiveDocuments();
+    }
 }
 
 initApp();
