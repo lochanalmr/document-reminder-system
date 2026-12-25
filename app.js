@@ -113,7 +113,6 @@ const docNoteInput = document.getElementById('docNote');
 const fileError = document.getElementById('fileError');
 const dateError = document.getElementById('dateError');
 const scrollToUploadBtn = document.getElementById('scrollToUploadBtn');
-const quickTagPills = document.getElementById('quickTagPills');
 
 // Library controls
 const searchInput = document.getElementById('searchInput');
@@ -127,10 +126,10 @@ const timelineViewContainer = document.getElementById('timelineViewContainer');
 const gridViewContainer = document.getElementById('gridViewContainer');
 const filterChipsRow = document.getElementById('filterChipsRow');
 const dynamicTagChips = document.getElementById('dynamicTagChips');
+const tagFiltersRow = document.getElementById('tagFiltersRow');
 const emptyState = document.getElementById('emptyState');
 const emptyStateTitle = document.getElementById('emptyStateTitle');
 const emptyStateSubtitle = document.getElementById('emptyStateSubtitle');
-const addSamplesBtn = document.getElementById('addSamplesBtn');
 const resultsSummary = document.getElementById('resultsSummary');
 const docCountText = document.getElementById('docCountText');
 const activeTabBtn = document.getElementById('activeTabBtn');
@@ -274,13 +273,6 @@ function getDateParts(isoDate) {
         month: dateObj.toLocaleDateString('en-US', { month: 'short' }),
         year: y
     };
-}
-
-function offsetDateISO(daysFromToday) {
-    const d = new Date();
-    d.setDate(d.getDate() + daysFromToday);
-    const offset = d.getTimezoneOffset();
-    return new Date(d.getTime() - offset * 60000).toISOString().split('T')[0];
 }
 
 function formatRelativeTimestamp(timestamp) {
@@ -516,21 +508,6 @@ scrollToUploadBtn.addEventListener('click', () => {
     document.getElementById('uploadSection').scrollIntoView({ behavior: 'smooth' });
 });
 
-quickTagPills.addEventListener('click', (e) => {
-    const btn = e.target.closest('[data-quick-tag]');
-    if (!btn) return;
-    docTagInput.value = btn.dataset.quickTag;
-    quickTagPills.querySelectorAll('[data-quick-tag]').forEach(el => {
-        const isSelected = el === btn;
-        el.classList.toggle('bg-indigo-600', isSelected);
-        el.classList.toggle('text-white', isSelected);
-        el.classList.toggle('border-indigo-600', isSelected);
-        el.classList.toggle('bg-slate-50', !isSelected);
-        el.classList.toggle('text-slate-600', !isSelected);
-        el.classList.toggle('border-slate-200', !isSelected);
-    });
-});
-
 uploadForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     let valid = true;
@@ -622,6 +599,7 @@ function renderDynamicTagChips() {
     if (activeTagFilter && !tags.includes(activeTagFilter)) {
         activeTagFilter = '';
     }
+    tagFiltersRow.classList.toggle('hidden', tags.length === 0);
     dynamicTagChips.innerHTML = tags.map(tag => {
         const active = activeTagFilter === tag;
         const cls = active
@@ -789,12 +767,10 @@ function renderDocuments() {
         if (isArchive) {
             emptyStateTitle.textContent = 'Your archive is empty';
             emptyStateSubtitle.textContent = 'Completed reminders are moved here and automatically deleted after 30 days.';
-            addSamplesBtn.classList.add('hidden');
             resultsSummary.textContent = '0 archived reminders';
         } else {
             emptyStateTitle.textContent = 'Your reminder timeline is empty';
             emptyStateSubtitle.textContent = 'Upload your first JPG, PNG, or PDF document on the left with a reminder date to see it appear along the timeline.';
-            addSamplesBtn.classList.remove('hidden');
             resultsSummary.textContent = '0 active reminders in timeline';
         }
         return;
@@ -806,7 +782,6 @@ function renderDocuments() {
         emptyState.classList.remove('hidden');
         emptyStateTitle.textContent = isArchive ? 'No matching archived reminders' : 'No matching reminders';
         emptyStateSubtitle.textContent = 'Try adjusting your search query, status chip, or date filter to see more results.';
-        addSamplesBtn.classList.add('hidden');
         resultsSummary.textContent = `Showing 0 of ${sectionTotal} ${isArchive ? 'archived ' : ''}reminders`;
         return;
     }
@@ -1033,82 +1008,6 @@ function renderDocuments() {
     }
 }
 
-// Sample reminders generator (uses inline SVG thumbnails rendered as Blob)
-function createSampleImageBlob(title, bgColor, accentColor) {
-    const svg = `
-        <svg xmlns="http://www.w3.org/2000/svg" width="600" height="400" viewBox="0 0 600 400">
-            <rect width="600" height="400" fill="${bgColor}"/>
-            <rect x="40" y="40" width="520" height="320" rx="16" fill="#ffffff" stroke="${accentColor}" stroke-width="4"/>
-            <rect x="76" y="84" width="180" height="18" rx="9" fill="${accentColor}"/>
-            <rect x="76" y="124" width="420" height="12" rx="6" fill="#e2e8f0"/>
-            <rect x="76" y="152" width="380" height="12" rx="6" fill="#e2e8f0"/>
-            <rect x="76" y="180" width="320" height="12" rx="6" fill="#e2e8f0"/>
-            <text x="76" y="290" font-family="Inter, Arial, sans-serif" font-size="28" font-weight="700" fill="#1e293b">${title}</text>
-            <text x="76" y="324" font-family="Inter, Arial, sans-serif" font-size="16" fill="#64748b">Sample Document Preview</text>
-        </svg>
-    `;
-    return new Blob([svg], { type: 'image/svg+xml' });
-}
-
-addSamplesBtn.addEventListener('click', async () => {
-    const samples = [
-        {
-            title: 'Internet Bill - Past Due',
-            docDate: offsetDateISO(-3),
-            tag: 'Bills',
-            note: 'Fiber broadband monthly statement #INV-4092',
-            fileName: 'internet_bill_sample.jpg',
-            fileType: 'image/jpeg',
-            fileBlob: createSampleImageBlob('Internet Bill', '#fff1f2', '#f43f5e')
-        },
-        {
-            title: 'Dental Checkup Receipt',
-            docDate: offsetDateISO(0),
-            tag: 'Medical',
-            note: 'Claim reimbursement before end of day',
-            fileName: 'dental_receipt_sample.jpg',
-            fileType: 'image/jpeg',
-            fileBlob: createSampleImageBlob('Dental Receipt', '#fffbeb', '#f59e0b')
-        },
-        {
-            title: 'Laptop Warranty Card',
-            docDate: offsetDateISO(12),
-            tag: 'Warranty',
-            note: '2-year coverage expires soon — check battery health',
-            fileName: 'laptop_warranty_sample.png',
-            fileType: 'image/png',
-            fileBlob: createSampleImageBlob('Laptop Warranty', '#eef2ff', '#6366f1')
-        }
-    ];
-
-    addSamplesBtn.disabled = true;
-    try {
-        for (const s of samples) {
-            let doc = {
-                id: (crypto && crypto.randomUUID) ? crypto.randomUUID() : `sample_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
-                ...s,
-                fileSize: s.fileBlob.size,
-                uploadedAt: Date.now()
-            };
-            if (currentUser && cloud) {
-                doc = await cloud.uploadNewDocument(doc, currentUser.id);
-            } else {
-                await saveDocumentToDB(doc);
-            }
-            documents.push(doc);
-        }
-        populateMonthFilter();
-        renderDynamicTagChips();
-        renderDocuments();
-        showToast(currentUser ? 'Sample reminders synced to cloud!' : 'Sample reminders added to timeline!');
-    } catch (err) {
-        console.error('Failed to add samples:', err);
-        showToast('Could not add sample reminders.', 'error');
-    } finally {
-        addSamplesBtn.disabled = false;
-    }
-});
-
 // Section tab switching (Active <-> Archive)
 function setActiveSection(section) {
     if (activeSection === section) return;
@@ -1189,8 +1088,10 @@ filterChipsRow.addEventListener('click', (e) => {
         activeStatusFilter = statusBtn.dataset.statusFilter;
         updateStatusChipStyles();
         renderDocuments();
-        return;
     }
+});
+
+dynamicTagChips.addEventListener('click', (e) => {
     const tagBtn = e.target.closest('[data-tag-filter]');
     if (tagBtn) {
         const clickedTag = tagBtn.dataset.tagFilter;
