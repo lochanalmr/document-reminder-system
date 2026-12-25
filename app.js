@@ -94,6 +94,7 @@ let realtimeRefreshTimer = null;
 let authMode = 'signin'; // 'signin' | 'signup'
 let pendingMigrationDocs = [];
 let isLoadingDocuments = false;
+let pushReminderNeedsSync = false;
 
 // Upload form elements
 const uploadForm = document.getElementById('uploadForm');
@@ -178,6 +179,9 @@ const openAuthBtn = document.getElementById('openAuthBtn');
 const accountChip = document.getElementById('accountChip');
 const accountEmailText = document.getElementById('accountEmailText');
 const signOutBtn = document.getElementById('signOutBtn');
+const pushReminderPanel = document.getElementById('pushReminderPanel');
+const pushReminderMessage = document.getElementById('pushReminderMessage');
+const togglePushRemindersBtn = document.getElementById('togglePushRemindersBtn');
 const migrateBanner = document.getElementById('migrateBanner');
 const migrateBannerText = document.getElementById('migrateBannerText');
 const dismissMigrateBtn = document.getElementById('dismissMigrateBtn');
@@ -1414,6 +1418,38 @@ document.addEventListener('keydown', (e) => {
 // ============================================================
 // 7. Authentication, Cloud Sync & Local Migration
 // ============================================================
+async function refreshPushReminderUI() {
+    const push = window.RemindMePush;
+    if (!currentUser || !push || !push.isSupported()) {
+        pushReminderPanel.classList.add('hidden');
+        return;
+    }
+
+    pushReminderPanel.classList.remove('hidden');
+    let subscription = null;
+    pushReminderNeedsSync = false;
+    try {
+        subscription = await push.getSubscription();
+        if (subscription) {
+            const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+            await cloud.savePushSubscription(subscription, timeZone);
+            togglePushRemindersBtn.textContent = 'Turn off on this device';
+            pushReminderMessage.textContent = 'Notifications are enabled here for 8:00 AM local time on each due date.';
+        } else if (Notification.permission === 'denied') {
+            togglePushRemindersBtn.textContent = 'Notifications blocked';
+            pushReminderMessage.textContent = 'Allow notifications for RemindMe in your browser settings to receive reminders.';
+        } else {
+            togglePushRemindersBtn.textContent = 'Enable on this device';
+            pushReminderMessage.textContent = 'Get a notification at 8:00 AM local time on each due date.';
+        }
+    } catch (error) {
+        console.error('Could not refresh push reminder status:', error);
+        pushReminderNeedsSync = true;
+        togglePushRemindersBtn.textContent = subscription ? 'Retry notification setup' : 'Enable on this device';
+        pushReminderMessage.textContent = "Could not sync this device's notification settings.";
+    }
+}
+
 function updateAuthUI() {
     if (currentUser) {
         openAuthBtn.classList.add('hidden');
@@ -1422,6 +1458,7 @@ function updateAuthUI() {
         accountEmailText.textContent = currentUser.email || 'Signed in';
         syncStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
         syncModeText.textContent = 'Synced';
+        refreshPushReminderUI();
     } else {
         openAuthBtn.classList.remove('hidden');
         accountChip.classList.add('hidden');
@@ -1429,6 +1466,7 @@ function updateAuthUI() {
         syncStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
         syncModeText.textContent = 'Local only';
         migrateBanner.classList.add('hidden');
+        pushReminderPanel.classList.add('hidden');
     }
 }
 
@@ -1521,11 +1559,38 @@ authForm.addEventListener('submit', async (e) => {
 signOutBtn.addEventListener('click', async () => {
     if (!cloud) return;
     try {
+        if (window.RemindMePush && await window.RemindMePush.getSubscription()) {
+            await window.RemindMePush.disable();
+        }
         await cloud.signOut();
         showToast('Signed out. Switched back to local mode.');
     } catch (err) {
         console.error('Sign out error:', err);
         showToast('Could not sign out.', 'error');
+    }
+});
+
+togglePushRemindersBtn.addEventListener('click', async () => {
+    const push = window.RemindMePush;
+    if (!currentUser || !push) return;
+
+    togglePushRemindersBtn.disabled = true;
+    try {
+        const subscription = await push.getSubscription();
+        if (subscription && !pushReminderNeedsSync) {
+            await push.disable();
+            showToast('Push reminders disabled on this device.');
+        } else {
+            await push.enable();
+            pushReminderNeedsSync = false;
+            showToast('Push reminders enabled on this device.');
+        }
+        await refreshPushReminderUI();
+    } catch (err) {
+        console.error('Push reminder setup failed:', err);
+        showToast(err.message || 'Could not update push reminders.', 'error');
+    } finally {
+        togglePushRemindersBtn.disabled = false;
     }
 });
 
