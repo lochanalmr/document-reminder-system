@@ -33,3 +33,6 @@
 .pulse-today {
     animation: pulseRing 2s infinite;
 }
+.tick-btn:hover svg {
+    opacity: 1 !important;
+}

@@ -221,6 +221,50 @@
 
             <!-- Right Column: Reminder Timeline & Library -->
             <section class="lg:col-span-8 xl:col-span-8 space-y-4">
+                <!-- Primary Section Tabs: Active vs Archive -->
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div class="inline-flex items-center bg-slate-200/70 p-1 rounded-xl" role="tablist" aria-label="Reminder sections">
+                        <button type="button" id="activeTabBtn" role="tab" aria-selected="true"
+                                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition bg-white text-slate-900 shadow-sm cursor-pointer">
+                            <svg class="w-3.5 h-3.5 text-indigo-600" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                            <span>Active</span>
+                            <span id="activeTabCount" class="text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-indigo-50 text-indigo-700">0</span>
+                        </button>
+                        <button type="button" id="archiveTabBtn" role="tab" aria-selected="false"
+                                class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition text-slate-600 hover:text-slate-900 cursor-pointer">
+                            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 8h14M5 8a2 2 0 110-4h14a2 2 0 110 4M5 8v10a2 2 0 002 2h10a2 2 0 002-2V8m-9 4h4" />
+                            </svg>
+                            <span>Archive</span>
+                            <span id="archiveTabCount" class="text-[11px] font-bold px-1.5 py-0.5 rounded-full bg-slate-200/80 text-slate-600">0</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Archive Info Banner (Shown only in Archive tab) -->
+                <div id="archiveInfoBanner" class="hidden bg-amber-50/90 border border-amber-200/80 rounded-2xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 animate-fade-in">
+                    <div class="flex items-start sm:items-center gap-3">
+                        <div class="w-8 h-8 rounded-lg bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
+                            </svg>
+                        </div>
+                        <div>
+                            <p class="text-xs font-semibold text-amber-900">Auto-deleted 30 days after completion</p>
+                            <p class="text-[11px] text-amber-700 mt-0.5">Archived reminders and their files are permanently erased from storage and the database after 30 days. Restore any item to move it back to Active.</p>
+                        </div>
+                    </div>
+                    <button type="button" id="emptyArchiveBtn"
+                            class="hidden shrink-0 inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-rose-700 bg-white hover:bg-rose-50 border border-rose-200 px-3 py-1.5 rounded-xl transition cursor-pointer">
+                        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                        </svg>
+                        Empty Archive
+                    </button>
+                </div>
+
                 <!-- Controls Toolbar -->
                 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-3">
                     <div class="flex flex-col sm:flex-row gap-3">
@@ -395,11 +439,26 @@
                             <span class="text-slate-400">Uploaded</span>
                             <span id="modalUploadedAt" class="font-medium text-slate-700"></span>
                         </div>
+                        <div id="modalCompletedRow" class="hidden justify-between gap-2 pt-1.5 mt-1 border-t border-slate-200/70">
+                            <span class="text-emerald-600 font-medium">Completed</span>
+                            <span id="modalCompletedAt" class="font-medium text-emerald-700 text-right"></span>
+                        </div>
+                        <div id="modalAutoDeleteRow" class="hidden justify-between gap-2">
+                            <span class="text-amber-600 font-medium">Auto-deletes</span>
+                            <span id="modalAutoDeleteText" class="font-medium text-amber-700 text-right"></span>
+                        </div>
                     </div>
 
                     <div class="pt-2 flex flex-col gap-2">
                         <button type="submit" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold py-2.5 px-4 rounded-xl transition cursor-pointer">
                             Save Changes
+                        </button>
+                        <button type="button" id="modalToggleCompleteBtn"
+                                class="w-full inline-flex items-center justify-center gap-1.5 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                            </svg>
+                            <span id="modalToggleCompleteText">Mark Complete &amp; Archive</span>
                         </button>
                         <div class="grid grid-cols-2 gap-2">
                             <button type="button" id="modalDownloadBtn" class="inline-flex items-center justify-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
@@ -429,11 +488,11 @@
                     <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                 </svg>
             </div>
-            <h3 class="text-base font-semibold text-slate-900">Delete document?</h3>
-            <p class="text-sm text-slate-500 mt-1">Are you sure you want to permanently remove <span id="deleteDocName" class="font-medium text-slate-700"></span>? This cannot be undone.</p>
+            <h3 id="deleteConfirmTitle" class="text-base font-semibold text-slate-900">Permanently delete document?</h3>
+            <p id="deleteConfirmMessage" class="text-sm text-slate-500 mt-1">This will permanently erase <span id="deleteDocName" class="font-medium text-slate-700"></span> and its stored file from the database. This cannot be undone.</p>
             <div class="mt-5 flex items-center justify-end gap-2.5">
                 <button type="button" id="cancelDeleteBtn" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">Cancel</button>
-                <button type="button" id="confirmDeleteBtn" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition cursor-pointer">Delete</button>
+                <button type="button" id="confirmDeleteBtn" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition cursor-pointer">Delete Permanently</button>
             </div>
         </div>
     </div>

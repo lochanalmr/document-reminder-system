@@ -70,16 +70,20 @@ async function deleteDocumentFromDB(id) {
 // ============================================================
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.pdf'];
+const ARCHIVE_RETENTION_DAYS = 30;
+const ARCHIVE_RETENTION_MS = ARCHIVE_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
 let documents = [];
 let selectedFile = null;
 let selectedPreviewUrl = null;
+let activeSection = 'active'; // 'active' | 'archive'
 let activeViewMode = 'timeline'; // 'timeline' | 'grid'
 let activeStatusFilter = 'all'; // 'all' | 'overdue' | 'today' | 'upcoming'
 let activeTagFilter = ''; // '' or specific tag name
 let objectUrlCache = new Map(); // doc.id -> objectURL for thumbnails
 let modalObjectUrl = null;
 let pendingDeleteId = null;
+let pendingDeleteAllArchived = false;
 
 // Cloud Auth & Sync state
 const cloud = window.RemindMeCloud || null;
@@ -129,6 +133,12 @@ const emptyStateSubtitle = document.getElementById('emptyStateSubtitle');
 const addSamplesBtn = document.getElementById('addSamplesBtn');
 const resultsSummary = document.getElementById('resultsSummary');
 const docCountText = document.getElementById('docCountText');
+const activeTabBtn = document.getElementById('activeTabBtn');
+const archiveTabBtn = document.getElementById('archiveTabBtn');
+const activeTabCount = document.getElementById('activeTabCount');
+const archiveTabCount = document.getElementById('archiveTabCount');
+const archiveInfoBanner = document.getElementById('archiveInfoBanner');
+const emptyArchiveBtn = document.getElementById('emptyArchiveBtn');
 
 // Preview modal elements
 const previewModal = document.getElementById('previewModal');
@@ -145,11 +155,19 @@ const editNote = document.getElementById('editNote');
 const modalFileName = document.getElementById('modalFileName');
 const modalFileMeta = document.getElementById('modalFileMeta');
 const modalUploadedAt = document.getElementById('modalUploadedAt');
+const modalCompletedRow = document.getElementById('modalCompletedRow');
+const modalCompletedAt = document.getElementById('modalCompletedAt');
+const modalAutoDeleteRow = document.getElementById('modalAutoDeleteRow');
+const modalAutoDeleteText = document.getElementById('modalAutoDeleteText');
+const modalToggleCompleteBtn = document.getElementById('modalToggleCompleteBtn');
+const modalToggleCompleteText = document.getElementById('modalToggleCompleteText');
 const modalDownloadBtn = document.getElementById('modalDownloadBtn');
 const modalDeleteBtn = document.getElementById('modalDeleteBtn');
 
 // Delete confirm modal
 const deleteConfirmModal = document.getElementById('deleteConfirmModal');
+const deleteConfirmTitle = document.getElementById('deleteConfirmTitle');
+const deleteConfirmMessage = document.getElementById('deleteConfirmMessage');
 const deleteDocName = document.getElementById('deleteDocName');
 const cancelDeleteBtn = document.getElementById('cancelDeleteBtn');
 const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
@@ -269,6 +287,57 @@ function formatRelativeTimestamp(timestamp) {
     return new Date(timestamp).toLocaleString('en-US', {
         month: 'short', day: 'numeric', year: 'numeric', hour: 'numeric', minute: '2-digit'
     });
+}
+
+function getActiveDocs() {
+    return documents.filter(d => !d.completedAt);
+}
+
+function getArchivedDocs() {
+    return documents.filter(d => Boolean(d.completedAt));
+}
+
+function getSectionDocs() {
+    return activeSection === 'archive' ? getArchivedDocs() : getActiveDocs();
+}
+
+function getArchiveExpiryInfo(completedAt) {
+    if (!completedAt) return null;
+    const expiresAt = completedAt + ARCHIVE_RETENTION_MS;
+    const remainingMs = expiresAt - Date.now();
+    const daysLeft = Math.max(0, Math.ceil(remainingMs / (1000 * 60 * 60 * 24)));
+    let label = `Deletes in ${daysLeft} days`;
+    if (daysLeft <= 0) label = 'Deletes today';
+    else if (daysLeft === 1) label = 'Deletes tomorrow';
+    return {
+        expiresAt,
+        daysLeft,
+        label,
+        isUrgent: daysLeft <= 3
+    };
+}
+
+function renderTickButtonHtml(doc, isArchived) {
+    if (isArchived) {
+        return `
+            <button type="button" data-action="toggle-complete" data-id="${doc.id}"
+                    title="Restore to Active reminders" aria-label="Restore ${escapeHtml(doc.title)} to active reminders"
+                    class="tick-btn w-6 h-6 rounded-full bg-emerald-500 border-2 border-emerald-500 text-white hover:bg-emerald-600 hover:border-emerald-600 flex items-center justify-center shrink-0 transition cursor-pointer shadow-xs">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                </svg>
+            </button>
+        `;
+    }
+    return `
+        <button type="button" data-action="toggle-complete" data-id="${doc.id}"
+                title="Mark complete & move to Archive" aria-label="Mark ${escapeHtml(doc.title)} as complete"
+                class="tick-btn w-6 h-6 rounded-full bg-white border-2 border-slate-300 text-emerald-600 hover:border-emerald-500 hover:bg-emerald-50 flex items-center justify-center shrink-0 transition cursor-pointer">
+            <svg class="w-3.5 h-3.5 opacity-0 transition-opacity" fill="none" stroke="currentColor" stroke-width="3" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+            </svg>
+        </button>
+    `;
 }
 
 function stripExtension(filename) {
@@ -526,7 +595,7 @@ uploadForm.addEventListener('submit', async (e) => {
 function populateMonthFilter() {
     const currentVal = monthFilter.value;
     const monthsSet = new Set();
-    documents.forEach(doc => {
+    getSectionDocs().forEach(doc => {
         if (doc.docDate && doc.docDate.length >= 7) {
             monthsSet.add(doc.docDate.slice(0, 7));
         }
@@ -549,7 +618,7 @@ function populateMonthFilter() {
 }
 
 function renderDynamicTagChips() {
-    const tags = [...new Set(documents.map(d => (d.tag || '').trim()).filter(Boolean))].sort();
+    const tags = [...new Set(getSectionDocs().map(d => (d.tag || '').trim()).filter(Boolean))].sort();
     if (activeTagFilter && !tags.includes(activeTagFilter)) {
         activeTagFilter = '';
     }
@@ -560,6 +629,33 @@ function renderDynamicTagChips() {
             : 'bg-white text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700';
         return `<button type="button" data-tag-filter="${escapeHtml(tag)}" class="text-xs font-medium px-2.5 py-1 rounded-full border transition cursor-pointer ${cls}">${escapeHtml(tag)}</button>`;
     }).join('');
+}
+
+function updateSectionTabsUI() {
+    const activeCount = getActiveDocs().length;
+    const archiveCount = getArchivedDocs().length;
+    const isArchive = activeSection === 'archive';
+
+    activeTabCount.textContent = activeCount;
+    archiveTabCount.textContent = archiveCount;
+
+    activeTabBtn.setAttribute('aria-selected', String(!isArchive));
+    archiveTabBtn.setAttribute('aria-selected', String(isArchive));
+
+    activeTabBtn.className = `inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+        !isArchive ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+    }`;
+    archiveTabBtn.className = `inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition cursor-pointer ${
+        isArchive ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600 hover:text-slate-900'
+    }`;
+
+    archiveInfoBanner.classList.toggle('hidden', !isArchive);
+    emptyArchiveBtn.classList.toggle('hidden', !isArchive || archiveCount === 0);
+
+    // Hide Active-only overdue/today/upcoming status chips in Archive mode
+    filterChipsRow.querySelectorAll('.status-chip').forEach(btn => {
+        btn.classList.toggle('hidden', isArchive && btn.dataset.statusFilter !== 'all');
+    });
 }
 
 function updateStatusChipStyles() {
@@ -584,13 +680,14 @@ function getFilteredAndSortedDocs() {
     const monthVal = monthFilter.value;
     const exactDateVal = exactDateFilter.value;
     const sortVal = sortSelect.value;
+    const isArchive = activeSection === 'archive';
 
     const hasActiveFilter = Boolean(
-        query || monthVal !== 'all' || exactDateVal || activeStatusFilter !== 'all' || activeTagFilter
+        query || monthVal !== 'all' || exactDateVal || (!isArchive && activeStatusFilter !== 'all') || activeTagFilter
     );
     clearFiltersBtn.classList.toggle('hidden', !hasActiveFilter);
 
-    let filtered = documents.filter(doc => {
+    let filtered = getSectionDocs().filter(doc => {
         if (query) {
             const haystack = `${doc.title} ${doc.tag || ''} ${doc.note || ''} ${doc.fileName || ''}`.toLowerCase();
             if (!haystack.includes(query)) return false;
@@ -600,7 +697,7 @@ function getFilteredAndSortedDocs() {
         } else if (monthVal !== 'all' && (!doc.docDate || !doc.docDate.startsWith(monthVal))) {
             return false;
         }
-        if (activeStatusFilter !== 'all') {
+        if (!isArchive && activeStatusFilter !== 'all') {
             const { status } = getDateStatus(doc.docDate);
             if (status !== activeStatusFilter) return false;
         }
@@ -611,6 +708,13 @@ function getFilteredAndSortedDocs() {
     });
 
     filtered.sort((a, b) => {
+        if (isArchive) {
+            // In Archive, show soonest-to-be-deleted first when ascending, or most recently completed first when descending
+            if (sortVal === 'date-desc') {
+                return (b.completedAt || 0) - (a.completedAt || 0);
+            }
+            return (a.completedAt || 0) - (b.completedAt || 0);
+        }
         if (sortVal === 'date-desc') {
             return (b.docDate || '').localeCompare(a.docDate || '') || b.uploadedAt - a.uploadedAt;
         }
@@ -667,19 +771,32 @@ function getStatusVisuals(status) {
 }
 
 function renderDocuments() {
-    const totalCount = documents.length;
-    docCountText.textContent = `${totalCount} ${totalCount === 1 ? 'reminder' : 'reminders'}`;
+    updateSectionTabsUI();
+
+    const activeCount = getActiveDocs().length;
+    const isArchive = activeSection === 'archive';
+    const sectionDocs = getSectionDocs();
+    const sectionTotal = sectionDocs.length;
+
+    docCountText.textContent = `${activeCount} active`;
 
     const filtered = getFilteredAndSortedDocs();
 
-    if (totalCount === 0) {
+    if (sectionTotal === 0) {
         timelineViewContainer.classList.add('hidden');
         gridViewContainer.classList.add('hidden');
         emptyState.classList.remove('hidden');
-        emptyStateTitle.textContent = 'Your reminder timeline is empty';
-        emptyStateSubtitle.textContent = 'Upload your first JPG, PNG, or PDF document on the left with a reminder date to see it appear along the timeline.';
-        addSamplesBtn.classList.remove('hidden');
-        resultsSummary.textContent = '0 reminders in timeline';
+        if (isArchive) {
+            emptyStateTitle.textContent = 'Your archive is empty';
+            emptyStateSubtitle.textContent = 'Completed reminders are moved here and automatically deleted after 30 days.';
+            addSamplesBtn.classList.add('hidden');
+            resultsSummary.textContent = '0 archived reminders';
+        } else {
+            emptyStateTitle.textContent = 'Your reminder timeline is empty';
+            emptyStateSubtitle.textContent = 'Upload your first JPG, PNG, or PDF document on the left with a reminder date to see it appear along the timeline.';
+            addSamplesBtn.classList.remove('hidden');
+            resultsSummary.textContent = '0 active reminders in timeline';
+        }
         return;
     }
 
@@ -687,17 +804,23 @@ function renderDocuments() {
         timelineViewContainer.classList.add('hidden');
         gridViewContainer.classList.add('hidden');
         emptyState.classList.remove('hidden');
-        emptyStateTitle.textContent = 'No matching reminders';
+        emptyStateTitle.textContent = isArchive ? 'No matching archived reminders' : 'No matching reminders';
         emptyStateSubtitle.textContent = 'Try adjusting your search query, status chip, or date filter to see more results.';
         addSamplesBtn.classList.add('hidden');
-        resultsSummary.textContent = `Showing 0 of ${totalCount} reminders`;
+        resultsSummary.textContent = `Showing 0 of ${sectionTotal} ${isArchive ? 'archived ' : ''}reminders`;
         return;
     }
 
     emptyState.classList.add('hidden');
-    resultsSummary.textContent = filtered.length === totalCount
-        ? `Showing ${totalCount} ${totalCount === 1 ? 'reminder' : 'reminders'} ordered by reminder date`
-        : `Showing ${filtered.length} of ${totalCount} reminders`;
+    if (isArchive) {
+        resultsSummary.textContent = filtered.length === sectionTotal
+            ? `Showing ${sectionTotal} archived ${sectionTotal === 1 ? 'reminder' : 'reminders'}`
+            : `Showing ${filtered.length} of ${sectionTotal} archived reminders`;
+    } else {
+        resultsSummary.textContent = filtered.length === sectionTotal
+            ? `Showing ${sectionTotal} ${sectionTotal === 1 ? 'reminder' : 'reminders'} ordered by reminder date`
+            : `Showing ${filtered.length} of ${sectionTotal} reminders`;
+    }
 
     if (activeViewMode === 'timeline') {
         gridViewContainer.classList.add('hidden');
@@ -720,7 +843,18 @@ function renderDocuments() {
             const itemsHtml = group.items.map(doc => {
                 const dateInfo = getDateStatus(doc.docDate);
                 const parts = getDateParts(doc.docDate);
-                const vis = getStatusVisuals(dateInfo.status);
+                const expiryInfo = isArchive ? getArchiveExpiryInfo(doc.completedAt) : null;
+                const vis = isArchive
+                    ? {
+                        node: 'bg-emerald-500 ring-4 ring-emerald-100',
+                        pill: expiryInfo && expiryInfo.isUrgent
+                            ? 'bg-rose-50 text-rose-700 border-rose-200'
+                            : 'bg-amber-50 text-amber-700 border-amber-200',
+                        accentBorder: 'border-l-emerald-400',
+                        dateText: 'text-slate-500'
+                    }
+                    : getStatusVisuals(dateInfo.status);
+                const badgeLabel = isArchive ? expiryInfo.label : dateInfo.label;
                 const shortType = getShortType(doc.fileType, doc.fileName);
                 const typeBadgeCls = shortType === 'PDF'
                     ? 'bg-rose-50 text-rose-700 border-rose-200/70'
@@ -734,7 +868,7 @@ function renderDocuments() {
                         <div class="hidden sm:flex flex-col items-end pt-3 text-right">
                             <span class="text-sm font-bold ${vis.dateText} leading-tight">${parts.month} ${parts.day}</span>
                             <span class="text-[11px] text-slate-400 leading-tight">${parts.year}</span>
-                            <span class="mt-1.5 inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border ${vis.pill}">${dateInfo.label}</span>
+                            <span class="mt-1.5 inline-block text-[10px] font-semibold px-2 py-0.5 rounded-full border ${vis.pill}">${badgeLabel}</span>
                         </div>
 
                         <!-- Timeline Node on Spine -->
@@ -743,29 +877,41 @@ function renderDocuments() {
                         </div>
 
                         <!-- Horizontal Document Card -->
-                        <article class="bg-white rounded-2xl border border-slate-200/80 border-l-4 ${vis.accentBorder} shadow-sm hover:shadow-md transition p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3.5">
+                        <article class="bg-white rounded-2xl border border-slate-200/80 border-l-4 ${vis.accentBorder} shadow-sm hover:shadow-md transition p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3.5 ${isArchive ? 'opacity-90' : ''}">
                             <!-- Mobile inline date badge -->
                             <div class="flex sm:hidden items-center justify-between gap-2 pb-2 border-b border-slate-100">
                                 <span class="text-xs font-bold ${vis.dateText}">${formatDisplayDate(doc.docDate)}</span>
-                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${vis.pill}">${dateInfo.label}</span>
+                                <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full border ${vis.pill}">${badgeLabel}</span>
                             </div>
 
-                            <!-- Thumbnail + Details -->
-                            <div class="flex items-center gap-3.5 flex-1 min-w-0 cursor-pointer group" data-action="view" data-id="${doc.id}">
-                                ${renderThumbnailHtml(doc, 'w-14 h-14 sm:w-16 sm:h-16')}
-                                <div class="min-w-0 flex-1">
-                                    <h4 class="text-sm font-semibold text-slate-900 group-hover:text-indigo-600 transition truncate">${escapeHtml(doc.title)}</h4>
-                                    <div class="flex flex-wrap items-center gap-1.5 mt-1">
-                                        ${doc.tag ? `<span class="text-[10px] font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">${escapeHtml(doc.tag)}</span>` : ''}
-                                        <span class="text-[10px] font-bold border px-1.5 py-0.5 rounded-md ${typeBadgeCls}">${shortType}</span>
-                                        <span class="text-[11px] text-slate-400">${formatFileSize(doc.fileSize)}</span>
+                            <!-- Tick Button + Thumbnail + Details -->
+                            <div class="flex items-center gap-3 flex-1 min-w-0">
+                                ${renderTickButtonHtml(doc, isArchive)}
+                                <div class="flex items-center gap-3.5 flex-1 min-w-0 cursor-pointer group" data-action="view" data-id="${doc.id}">
+                                    ${renderThumbnailHtml(doc, 'w-14 h-14 sm:w-16 sm:h-16')}
+                                    <div class="min-w-0 flex-1">
+                                        <h4 class="text-sm font-semibold ${isArchive ? 'text-slate-600 line-through decoration-slate-400' : 'text-slate-900'} group-hover:text-indigo-600 transition truncate">${escapeHtml(doc.title)}</h4>
+                                        <div class="flex flex-wrap items-center gap-1.5 mt-1">
+                                            ${doc.tag ? `<span class="text-[10px] font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">${escapeHtml(doc.tag)}</span>` : ''}
+                                            <span class="text-[10px] font-bold border px-1.5 py-0.5 rounded-md ${typeBadgeCls}">${shortType}</span>
+                                            <span class="text-[11px] text-slate-400">${formatFileSize(doc.fileSize)}</span>
+                                        </div>
+                                        ${isArchive && doc.completedAt ? `<p class="text-[11px] text-emerald-700 mt-1">Completed ${formatRelativeTimestamp(doc.completedAt)}</p>` : ''}
+                                        ${!isArchive && doc.note ? `<p class="text-xs text-slate-500 mt-1.5 line-clamp-1">${escapeHtml(doc.note)}</p>` : ''}
                                     </div>
-                                    ${doc.note ? `<p class="text-xs text-slate-500 mt-1.5 line-clamp-1">${escapeHtml(doc.note)}</p>` : ''}
                                 </div>
                             </div>
 
                             <!-- Quick Actions -->
                             <div class="flex items-center justify-end gap-1 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-slate-100">
+                                ${isArchive ? `
+                                <button type="button" data-action="toggle-complete" data-id="${doc.id}" title="Restore to Active"
+                                        class="p-2 rounded-lg text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 transition cursor-pointer">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                                    </svg>
+                                </button>
+                                ` : ''}
                                 <button type="button" data-action="view" data-id="${doc.id}" title="View / Edit"
                                         class="p-2 rounded-lg text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 transition cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -779,7 +925,7 @@ function renderDocuments() {
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
                                     </svg>
                                 </button>
-                                <button type="button" data-action="delete" data-id="${doc.id}" title="Delete"
+                                <button type="button" data-action="delete" data-id="${doc.id}" title="Delete permanently"
                                         class="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -814,7 +960,16 @@ function renderDocuments() {
         gridViewContainer.innerHTML = filtered.map(doc => {
             const shortType = getShortType(doc.fileType, doc.fileName);
             const dateInfo = getDateStatus(doc.docDate);
-            const vis = getStatusVisuals(dateInfo.status);
+            const expiryInfo = isArchive ? getArchiveExpiryInfo(doc.completedAt) : null;
+            const vis = isArchive
+                ? {
+                    pill: expiryInfo && expiryInfo.isUrgent
+                        ? 'bg-rose-50 text-rose-700 border-rose-200'
+                        : 'bg-amber-50 text-amber-700 border-amber-200',
+                    dateText: 'text-slate-500'
+                }
+                : getStatusVisuals(dateInfo.status);
+            const badgeLabel = isArchive ? expiryInfo.label : dateInfo.label;
             const url = getObjectUrlForDoc(doc);
             const previewBlock = shortType === 'PDF'
                 ? `<div class="w-full h-40 bg-rose-50/70 flex flex-col items-center justify-center text-rose-600">
@@ -826,20 +981,33 @@ function renderDocuments() {
                 : `<img src="${url}" alt="${escapeHtml(doc.title)}" class="w-full h-40 object-cover">`;
 
             return `
-                <article class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col hover:shadow-md transition animate-fade-in">
+                <article class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col hover:shadow-md transition animate-fade-in ${isArchive ? 'opacity-90' : ''}">
                     <div class="relative cursor-pointer group bg-slate-100" data-action="view" data-id="${doc.id}">
                         ${previewBlock}
                         <span class="absolute top-2.5 left-2.5 text-[10px] font-bold bg-white/90 text-slate-800 px-2 py-0.5 rounded-md shadow-sm">${shortType}</span>
-                        <span class="absolute top-2.5 right-2.5 text-[10px] font-semibold px-2 py-0.5 rounded-full border shadow-sm ${vis.pill}">${dateInfo.label}</span>
+                        <span class="absolute top-2.5 right-2.5 text-[10px] font-semibold px-2 py-0.5 rounded-full border shadow-sm ${vis.pill}">${badgeLabel}</span>
                     </div>
                     <div class="p-4 flex-1 flex flex-col">
-                        <h3 data-action="view" data-id="${doc.id}" class="text-sm font-semibold text-slate-900 hover:text-indigo-600 cursor-pointer truncate">${escapeHtml(doc.title)}</h3>
-                        <p class="text-xs font-medium ${vis.dateText} mt-0.5">${formatDisplayDate(doc.docDate)}</p>
+                        <div class="flex items-start gap-2.5">
+                            ${renderTickButtonHtml(doc, isArchive)}
+                            <div class="min-w-0 flex-1">
+                                <h3 data-action="view" data-id="${doc.id}" class="text-sm font-semibold ${isArchive ? 'text-slate-600 line-through decoration-slate-400' : 'text-slate-900'} hover:text-indigo-600 cursor-pointer truncate">${escapeHtml(doc.title)}</h3>
+                                <p class="text-xs font-medium ${vis.dateText} mt-0.5">${formatDisplayDate(doc.docDate)}</p>
+                            </div>
+                        </div>
                         ${doc.tag ? `<span class="mt-2 self-start text-[10px] font-medium bg-slate-100 text-slate-600 px-2 py-0.5 rounded-full">${escapeHtml(doc.tag)}</span>` : ''}
-                        ${doc.note ? `<p class="text-xs text-slate-500 mt-2 line-clamp-2">${escapeHtml(doc.note)}</p>` : ''}
+                        ${isArchive && doc.completedAt ? `<p class="text-[11px] text-emerald-700 mt-2">Completed ${formatRelativeTimestamp(doc.completedAt)}</p>` : ''}
+                        ${!isArchive && doc.note ? `<p class="text-xs text-slate-500 mt-2 line-clamp-2">${escapeHtml(doc.note)}</p>` : ''}
                         <div class="mt-auto pt-3 flex items-center justify-between border-t border-slate-100 text-xs text-slate-400">
                             <span>${formatFileSize(doc.fileSize)}</span>
                             <div class="flex items-center gap-1">
+                                ${isArchive ? `
+                                <button type="button" data-action="toggle-complete" data-id="${doc.id}" title="Restore to Active" class="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition cursor-pointer">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h10a8 8 0 018 8v2M3 10l6 6m-6-6l6-6" />
+                                    </svg>
+                                </button>
+                                ` : ''}
                                 <button type="button" data-action="view" data-id="${doc.id}" title="View" class="p-1.5 rounded-lg hover:bg-indigo-50 hover:text-indigo-600 transition cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
@@ -851,7 +1019,7 @@ function renderDocuments() {
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
                                     </svg>
                                 </button>
-                                <button type="button" data-action="delete" data-id="${doc.id}" title="Delete" class="p-1.5 rounded-lg hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer">
+                                <button type="button" data-action="delete" data-id="${doc.id}" title="Delete permanently" class="p-1.5 rounded-lg hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
                                     </svg>
@@ -941,6 +1109,24 @@ addSamplesBtn.addEventListener('click', async () => {
     }
 });
 
+// Section tab switching (Active <-> Archive)
+function setActiveSection(section) {
+    if (activeSection === section) return;
+    activeSection = section;
+    activeStatusFilter = 'all';
+    activeTagFilter = '';
+    monthFilter.value = 'all';
+    exactDateFilter.value = '';
+    updateStatusChipStyles();
+    populateMonthFilter();
+    renderDynamicTagChips();
+    renderDocuments();
+}
+
+activeTabBtn.addEventListener('click', () => setActiveSection('active'));
+archiveTabBtn.addEventListener('click', () => setActiveSection('archive'));
+emptyArchiveBtn.addEventListener('click', () => promptDeleteAllArchived());
+
 // Event delegation for document actions
 function handleLibraryClick(e) {
     const target = e.target.closest('[data-action]');
@@ -950,12 +1136,46 @@ function handleLibraryClick(e) {
     const doc = documents.find(d => d.id === id);
     if (!doc) return;
 
-    if (action === 'view') {
+    if (action === 'toggle-complete') {
+        toggleCompleteDocument(doc);
+    } else if (action === 'view') {
         openPreviewModal(doc);
     } else if (action === 'download') {
         downloadDocument(doc);
     } else if (action === 'delete') {
         promptDeleteDocument(doc);
+    }
+}
+
+async function toggleCompleteDocument(doc) {
+    const isCurrentlyArchived = Boolean(doc.completedAt);
+    const nextCompletedAt = isCurrentlyArchived ? null : Date.now();
+
+    try {
+        if (currentUser && cloud) {
+            const updated = await cloud.updateDocumentCompletion(doc, nextCompletedAt);
+            Object.assign(doc, updated);
+        } else {
+            doc.completedAt = nextCompletedAt;
+            await saveDocumentToDB(doc);
+        }
+
+        if (!previewModal.classList.contains('hidden') && editDocId.value === doc.id) {
+            updateModalCompletionUI(doc);
+        }
+
+        populateMonthFilter();
+        renderDynamicTagChips();
+        renderDocuments();
+
+        if (nextCompletedAt) {
+            showToast(`Moved "${doc.title}" to Archive (auto-deletes in 30 days).`);
+        } else {
+            showToast(`Restored "${doc.title}" to Active reminders.`);
+        }
+    } catch (err) {
+        console.error('Failed to update completion status:', err);
+        showToast('Could not update reminder status.', 'error');
     }
 }
 
@@ -1063,10 +1283,33 @@ async function openPreviewModal(doc) {
     modalFileName.textContent = doc.fileName;
     modalFileMeta.textContent = `${getShortType(doc.fileType, doc.fileName)} • ${formatFileSize(doc.fileSize)}`;
     modalUploadedAt.textContent = formatRelativeTimestamp(doc.uploadedAt);
+    updateModalCompletionUI(doc);
 
     previewModal.classList.remove('hidden');
     previewModal.classList.add('flex');
     document.body.style.overflow = 'hidden';
+}
+
+function updateModalCompletionUI(doc) {
+    const isArchived = Boolean(doc.completedAt);
+    if (isArchived) {
+        const expiry = getArchiveExpiryInfo(doc.completedAt);
+        modalCompletedRow.classList.remove('hidden');
+        modalCompletedRow.classList.add('flex');
+        modalCompletedAt.textContent = formatRelativeTimestamp(doc.completedAt);
+        modalAutoDeleteRow.classList.remove('hidden');
+        modalAutoDeleteRow.classList.add('flex');
+        modalAutoDeleteText.textContent = expiry ? expiry.label : 'Within 30 days';
+        modalToggleCompleteBtn.className = 'w-full inline-flex items-center justify-center gap-1.5 border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer';
+        modalToggleCompleteText.textContent = 'Restore to Active Reminders';
+    } else {
+        modalCompletedRow.classList.add('hidden');
+        modalCompletedRow.classList.remove('flex');
+        modalAutoDeleteRow.classList.add('hidden');
+        modalAutoDeleteRow.classList.remove('flex');
+        modalToggleCompleteBtn.className = 'w-full inline-flex items-center justify-center gap-1.5 border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer';
+        modalToggleCompleteText.textContent = 'Mark Complete & Archive';
+    }
 }
 
 function closePreviewModal() {
@@ -1140,6 +1383,11 @@ async function downloadDocument(doc) {
     }
 }
 
+modalToggleCompleteBtn.addEventListener('click', () => {
+    const doc = documents.find(d => d.id === editDocId.value);
+    if (doc) toggleCompleteDocument(doc);
+});
+
 modalDownloadBtn.addEventListener('click', () => {
     const doc = documents.find(d => d.id === editDocId.value);
     if (doc) downloadDocument(doc);
@@ -1152,13 +1400,29 @@ modalDeleteBtn.addEventListener('click', () => {
 
 function promptDeleteDocument(doc) {
     pendingDeleteId = doc.id;
-    deleteDocName.textContent = `"${doc.title}"`;
+    pendingDeleteAllArchived = false;
+    deleteConfirmTitle.textContent = 'Permanently delete document?';
+    deleteConfirmMessage.innerHTML = `This will permanently erase <span id="deleteDocName" class="font-medium text-slate-700">"${escapeHtml(doc.title)}"</span> and its stored file from the database. This cannot be undone.`;
+    confirmDeleteBtn.textContent = 'Delete Permanently';
+    deleteConfirmModal.classList.remove('hidden');
+    deleteConfirmModal.classList.add('flex');
+}
+
+function promptDeleteAllArchived() {
+    const archived = getArchivedDocs();
+    if (archived.length === 0) return;
+    pendingDeleteId = null;
+    pendingDeleteAllArchived = true;
+    deleteConfirmTitle.textContent = `Empty archive (${archived.length})?`;
+    deleteConfirmMessage.innerHTML = `This will permanently erase all <span class="font-medium text-slate-700">${archived.length} archived ${archived.length === 1 ? 'reminder' : 'reminders'}</span> and their stored files from the database. This cannot be undone.`;
+    confirmDeleteBtn.textContent = 'Erase All Permanently';
     deleteConfirmModal.classList.remove('hidden');
     deleteConfirmModal.classList.add('flex');
 }
 
 function closeDeleteConfirm() {
     pendingDeleteId = null;
+    pendingDeleteAllArchived = false;
     deleteConfirmModal.classList.add('hidden');
     deleteConfirmModal.classList.remove('flex');
 }
@@ -1169,6 +1433,44 @@ deleteConfirmModal.addEventListener('click', (e) => {
 });
 
 confirmDeleteBtn.addEventListener('click', async () => {
+    if (pendingDeleteAllArchived) {
+        closeDeleteConfirm();
+        const archivedDocs = getArchivedDocs();
+        if (archivedDocs.length === 0) return;
+        try {
+            let deletedIds = [];
+            let failedCount = 0;
+            if (currentUser && cloud) {
+                const res = await cloud.purgeDocuments(archivedDocs);
+                deletedIds = res.deletedIds;
+                failedCount = res.failedCount;
+            } else {
+                for (const d of archivedDocs) {
+                    await deleteDocumentFromDB(d.id);
+                    deletedIds.push(d.id);
+                }
+            }
+            const deletedSet = new Set(deletedIds);
+            deletedIds.forEach(id => revokeDocObjectUrl(id));
+            documents = documents.filter(d => !deletedSet.has(d.id));
+            if (deletedSet.has(editDocId.value) && !previewModal.classList.contains('hidden')) {
+                closePreviewModal();
+            }
+            populateMonthFilter();
+            renderDynamicTagChips();
+            renderDocuments();
+            if (failedCount > 0) {
+                showToast(`Erased ${deletedIds.length} archived item(s). ${failedCount} could not be deleted.`, 'error');
+            } else {
+                showToast(`Permanently erased ${deletedIds.length} archived ${deletedIds.length === 1 ? 'reminder' : 'reminders'}.`);
+            }
+        } catch (err) {
+            console.error('Failed to empty archive:', err);
+            showToast('Could not empty archive.', 'error');
+        }
+        return;
+    }
+
     if (!pendingDeleteId) return;
     const idToDelete = pendingDeleteId;
     closeDeleteConfirm();
@@ -1188,10 +1490,10 @@ confirmDeleteBtn.addEventListener('click', async () => {
         populateMonthFilter();
         renderDynamicTagChips();
         renderDocuments();
-        showToast(currentUser ? 'Document deleted from cloud.' : 'Document deleted.');
+        showToast(currentUser ? 'File and entry permanently erased.' : 'Document permanently deleted.');
     } catch (err) {
         console.error('Failed to delete document:', err);
-        showToast('Could not delete document.', 'error');
+        showToast(err.message || 'Could not delete document.', 'error');
     }
 });
 
@@ -1395,6 +1697,25 @@ function setupRealtimeSync() {
     });
 }
 
+async function purgeExpiredLocalDocuments(docs) {
+    const cutoff = Date.now() - ARCHIVE_RETENTION_MS;
+    const expired = (docs || []).filter(d => d.completedAt && d.completedAt <= cutoff);
+    if (expired.length === 0) return { deletedIds: [], failedCount: 0 };
+
+    const deletedIds = [];
+    let failedCount = 0;
+    for (const doc of expired) {
+        try {
+            await deleteDocumentFromDB(doc.id);
+            deletedIds.push(doc.id);
+        } catch (err) {
+            console.warn('Failed to auto-purge local doc:', doc.id, err);
+            failedCount++;
+        }
+    }
+    return { deletedIds, failedCount };
+}
+
 async function loadActiveDocuments({ silent = false } = {}) {
     if (isLoadingDocuments) return;
     isLoadingDocuments = true;
@@ -1406,8 +1727,20 @@ async function loadActiveDocuments({ silent = false } = {}) {
         clearAllObjectUrls();
         if (currentUser && cloud) {
             documents = await cloud.fetchDocuments();
+            const { deletedIds } = await cloud.purgeExpiredArchivedDocuments(documents);
+            if (deletedIds.length > 0) {
+                const purgedSet = new Set(deletedIds);
+                documents = documents.filter(d => !purgedSet.has(d.id));
+                showToast(`Auto-deleted ${deletedIds.length} expired archived ${deletedIds.length === 1 ? 'reminder' : 'reminders'} (30+ days).`);
+            }
         } else {
             documents = await getAllDocumentsFromDB();
+            const { deletedIds } = await purgeExpiredLocalDocuments(documents);
+            if (deletedIds.length > 0) {
+                const purgedSet = new Set(deletedIds);
+                documents = documents.filter(d => !purgedSet.has(d.id));
+                showToast(`Auto-deleted ${deletedIds.length} expired archived ${deletedIds.length === 1 ? 'reminder' : 'reminders'} (30+ days).`);
+            }
         }
     } catch (err) {
         console.error('Failed to load documents:', err);

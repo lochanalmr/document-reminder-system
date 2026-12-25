@@ -45,6 +45,9 @@
             .slice(0, 120) || 'document';
     }
 
+    const ARCHIVE_RETENTION_DAYS = 30;
+    const ARCHIVE_RETENTION_MS = ARCHIVE_RETENTION_DAYS * 24 * 60 * 60 * 1000;
+
     function rowToDoc(row) {
         return {
             id: row.id,
@@ -58,6 +61,7 @@
             fileSize: Number(row.file_size) || 0,
             storagePath: row.storage_path,
             uploadedAt: Number(row.uploaded_at) || Date.now(),
+            completedAt: row.completed_at ? Date.parse(row.completed_at) : null,
             updatedAt: row.updated_at || null,
             fileBlob: null,
             previewUrl: ''
@@ -184,7 +188,8 @@
             file_type: contentType,
             file_size: Number(doc.fileSize) || (doc.fileBlob ? doc.fileBlob.size : 0),
             storage_path: storagePath,
-            uploaded_at: Number(doc.uploadedAt) || Date.now()
+            uploaded_at: Number(doc.uploadedAt) || Date.now(),
+            completed_at: doc.completedAt ? new Date(doc.completedAt).toISOString() : null
         };
 
         const { data, error: dbErr } = await sb
@@ -230,19 +235,70 @@
         return updated;
     }
 
+    async function updateDocumentCompletion(doc, completedAtMs) {
+        const sb = ensureClient();
+        const completedIso = completedAtMs ? new Date(completedAtMs).toISOString() : null;
+        const { data, error } = await sb
+            .from('documents')
+            .update({ completed_at: completedIso })
+            .eq('id', doc.id)
+            .select()
+            .single();
+
+        if (error) throw error;
+        const updated = rowToDoc(data);
+        updated.previewUrl = doc.previewUrl || '';
+        updated.fileBlob = doc.fileBlob || null;
+        return updated;
+    }
+
     async function deleteDocument(doc) {
         const sb = ensureClient();
+        // Delete storage object FIRST so a failed storage delete never leaves an orphaned file
+        // consuming free-tier storage quota without a database record.
+        if (doc.storagePath) {
+            const { error: storageErr } = await sb.storage
+                .from(BUCKET)
+                .remove([doc.storagePath]);
+            if (storageErr) {
+                const msg = String(storageErr.message || '').toLowerCase();
+                const isNotFound = storageErr.statusCode === '404' || msg.includes('not found');
+                if (!isNotFound) {
+                    throw new Error(`Could not erase file from storage: ${storageErr.message}`);
+                }
+            }
+        }
+
         const { error: dbErr } = await sb
             .from('documents')
             .delete()
             .eq('id', doc.id);
         if (dbErr) throw dbErr;
+    }
 
-        if (doc.storagePath) {
-            await sb.storage.from(BUCKET).remove([doc.storagePath]).catch((err) => {
-                console.warn('Could not delete file from storage:', err);
-            });
+    async function purgeDocuments(docs) {
+        if (!Array.isArray(docs) || docs.length === 0) return { deletedIds: [], failedCount: 0 };
+        const deletedIds = [];
+        let failedCount = 0;
+
+        for (const doc of docs) {
+            try {
+                await deleteDocument(doc);
+                deletedIds.push(doc.id);
+            } catch (err) {
+                console.warn('Failed to purge document:', doc.id, err);
+                failedCount++;
+            }
         }
+
+        return { deletedIds, failedCount };
+    }
+
+    async function purgeExpiredArchivedDocuments(docs) {
+        const cutoff = Date.now() - ARCHIVE_RETENTION_MS;
+        const expired = (docs || []).filter(d => d.completedAt && d.completedAt <= cutoff);
+        if (expired.length === 0) return { deletedIds: [], failedCount: 0 };
+        return purgeDocuments(expired);
     }
 
     function subscribeToDocuments(userId, onChange) {
@@ -282,9 +338,14 @@
         downloadFileBlob,
         uploadNewDocument,
         updateDocumentMetadata,
+        updateDocumentCompletion,
         deleteDocument,
+        purgeDocuments,
+        purgeExpiredArchivedDocuments,
         subscribeToDocuments,
         unsubscribeChannel,
-        generateUUID
+        generateUUID,
+        ARCHIVE_RETENTION_DAYS,
+        ARCHIVE_RETENTION_MS
     };
 })();
