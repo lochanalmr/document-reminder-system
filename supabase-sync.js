@@ -110,6 +110,40 @@
         if (error) throw error;
     }
 
+    async function savePushSubscription(subscription, timeZone) {
+        const sb = ensureClient();
+        const { data, error: userError } = await sb.auth.getUser();
+        if (userError) throw userError;
+        if (!data.user) throw new Error('Sign in to enable push reminders.');
+
+        const { error } = await sb
+            .from('push_subscriptions')
+            .upsert({
+                user_id: data.user.id,
+                endpoint: subscription.endpoint,
+                subscription: subscription.toJSON(),
+                time_zone: timeZone,
+                updated_at: new Date().toISOString()
+            }, { onConflict: 'endpoint' });
+
+        if (error) throw error;
+    }
+
+    async function deletePushSubscription(endpoint) {
+        const sb = ensureClient();
+        const { data, error: userError } = await sb.auth.getUser();
+        if (userError) throw userError;
+        if (!data.user) throw new Error('Sign in to manage push reminders.');
+
+        const { error } = await sb
+            .from('push_subscriptions')
+            .delete()
+            .eq('endpoint', endpoint)
+            .eq('user_id', data.user.id);
+
+        if (error) throw error;
+    }
+
     async function fetchDocuments() {
         const sb = ensureClient();
         const { data, error } = await sb
@@ -333,6 +367,8 @@
         signInWithPassword,
         signUpWithPassword,
         signOut,
+        savePushSubscription,
+        deletePushSubscription,
         fetchDocuments,
         getSignedUrl,
         downloadFileBlob,

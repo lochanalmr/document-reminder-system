@@ -1,4 +1,4 @@
-const CACHE_NAME = 'remindme-shell-v2';
+const CACHE_NAME = 'remindme-shell-v3';
 const APP_SHELL = [
     './',
     './index.html',
@@ -6,6 +6,7 @@ const APP_SHELL = [
     './app.js',
     './config.js',
     './supabase-sync.js',
+    './push-notifications.js',
     './manifest.webmanifest',
     './favicon.svg',
     './icons/icon-192.png?v=2',
@@ -31,6 +32,43 @@ self.addEventListener('activate', (event) => {
             ))
             .then(() => self.clients.claim())
     );
+});
+
+self.addEventListener('push', (event) => {
+    event.waitUntil((async () => {
+        let payload = {};
+        try {
+            payload = event.data ? event.data.json() : {};
+        } catch (error) {
+            console.warn('Push notification payload was not valid JSON:', error);
+        }
+
+        await self.registration.showNotification(payload.title || 'RemindMe', {
+            body: payload.body || 'You have a reminder due today.',
+            icon: './icons/icon-192.png?v=2',
+            badge: './icons/icon-192.png?v=2',
+            tag: payload.tag || undefined,
+            data: { url: payload.url || './' }
+        });
+    })());
+});
+
+self.addEventListener('notificationclick', (event) => {
+    event.notification.close();
+    event.waitUntil((async () => {
+        const targetUrl = new URL(event.notification.data?.url || './', self.registration.scope);
+        if (targetUrl.origin !== self.location.origin) return;
+
+        const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        for (const client of windows) {
+            if (client.url.startsWith(self.location.origin) && 'focus' in client) {
+                await client.focus();
+                return;
+            }
+        }
+
+        await self.clients.openWindow(targetUrl.href);
+    })());
 });
 
 self.addEventListener('fetch', (event) => {
