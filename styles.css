@@ -307,215 +307,215 @@ textarea::placeholder {
     }
 
     body.bg-slate-50,
-    .bg-slate-50 {
+    body .bg-slate-50 {
         background-color: var(--md-surface-container-low);
     }
 
-    .bg-slate-50\/70 {
+    body .bg-slate-50\/70 {
         background-color: rgb(20 18 24 / 70%);
     }
 
-    .bg-slate-100 {
+    body .bg-slate-100 {
         background-color: var(--md-surface-container);
     }
 
-    .bg-slate-100\/70 {
+    body .bg-slate-100\/70 {
         background-color: rgb(37 35 42 / 70%);
     }
 
-    .bg-slate-200\/70 {
+    body .bg-slate-200\/70 {
         background-color: rgb(37 35 42 / 70%);
     }
 
-    .bg-slate-200\/80 {
+    body .bg-slate-200\/80 {
         background-color: rgb(37 35 42 / 80%);
     }
 
-    .bg-slate-200 {
+    body .bg-slate-200 {
         background-color: #3a3740;
     }
 
-    .bg-white {
+    body .bg-white {
         background-color: var(--md-surface);
     }
 
-    .bg-white\/70 {
+    body .bg-white\/70 {
         background-color: rgb(29 27 32 / 70%);
     }
 
-    .bg-white\/90 {
+    body .bg-white\/90 {
         background-color: rgb(29 27 32 / 90%);
     }
 
-    .border-slate-100,
-    .border-slate-200,
-    .border-slate-200\/70,
-    .border-slate-200\/80,
-    .border-slate-300 {
+    body .border-slate-100,
+    body .border-slate-200,
+    body .border-slate-200\/70,
+    body .border-slate-200\/80,
+    body .border-slate-300 {
         border-color: var(--md-outline-variant);
     }
 
-    .text-slate-900,
-    .text-slate-800,
-    .text-slate-700 {
+    body .text-slate-900,
+    body .text-slate-800,
+    body .text-slate-700 {
         color: var(--md-on-surface);
     }
 
-    .text-slate-600,
-    .text-slate-500 {
+    body .text-slate-600,
+    body .text-slate-500 {
         color: var(--md-on-surface-variant);
     }
 
-    .text-slate-300 {
+    body .text-slate-300 {
         color: #79747e;
     }
 
-    .bg-rose-50 {
+    body .bg-rose-50 {
         background-color: #3b2028;
     }
 
-    .bg-rose-50\/70 {
+    body .bg-rose-50\/70 {
         background-color: rgb(59 32 40 / 70%);
     }
 
-    .bg-rose-100 {
+    body .bg-rose-100 {
         background-color: #512a35;
     }
 
-    .bg-rose-600 {
+    body .bg-rose-600 {
         background-color: #a8324e;
     }
 
-    .bg-rose-700,
-    .hover\:bg-rose-700:hover {
+    body .bg-rose-700,
+    body .hover\:bg-rose-700:hover {
         background-color: #8d2942;
     }
 
-    .text-rose-600,
-    .text-rose-700 {
+    body .text-rose-600,
+    body .text-rose-700 {
         color: #ffb2c0;
     }
 
-    .text-rose-900 {
+    body .text-rose-900 {
         color: #ffd9df;
     }
 
-    .border-rose-200,
-    .border-rose-200\/70 {
+    body .border-rose-200,
+    body .border-rose-200\/70 {
         border-color: #713343;
     }
 
-    .hover\:bg-rose-50:hover {
+    body .hover\:bg-rose-50:hover {
         background-color: #3b2028;
     }
 
-    .hover\:bg-rose-100:hover {
+    body .hover\:bg-rose-100:hover {
         background-color: #512a35;
     }
 
-    .bg-amber-50 {
+    body .bg-amber-50 {
         background-color: #382d17;
     }
 
-    .bg-amber-50\/90 {
+    body .bg-amber-50\/90 {
         background-color: rgb(56 45 23 / 90%);
     }
 
-    .bg-amber-100 {
+    body .bg-amber-100 {
         background-color: #4c3b1a;
     }
 
-    .bg-amber-400,
-    .bg-amber-500 {
+    body .bg-amber-400,
+    body .bg-amber-500 {
         background-color: #a77a22;
     }
 
-    .text-amber-600,
-    .text-amber-700,
-    .text-amber-900 {
+    body .text-amber-600,
+    body .text-amber-700,
+    body .text-amber-900 {
         color: #f2cf87;
     }
 
-    .border-amber-200,
-    .border-amber-200\/80 {
+    body .border-amber-200,
+    body .border-amber-200\/80 {
         border-color: #69501f;
     }
 
-    .hover\:bg-amber-100:hover {
+    body .hover\:bg-amber-100:hover {
         background-color: #4c3b1a;
     }
 
-    .bg-emerald-50 {
+    body .bg-emerald-50 {
         background-color: #1d3326;
     }
 
-    .bg-emerald-100 {
+    body .bg-emerald-100 {
         background-color: #284431;
     }
 
-    .ring-rose-100 {
+    body .ring-rose-100 {
         --tw-ring-color: #713343;
     }
 
-    .ring-amber-100 {
+    body .ring-amber-100 {
         --tw-ring-color: #69501f;
     }
 
-    .ring-emerald-100 {
+    body .ring-emerald-100 {
         --tw-ring-color: #365d3e;
     }
 
-    .ring-indigo-50 {
+    body .ring-indigo-50 {
         --tw-ring-color: #3d334d;
     }
 
-    .bg-emerald-500 {
+    body .bg-emerald-500 {
         background-color: #4d8c59;
     }
 
-    .text-emerald-600,
-    .text-emerald-700 {
+    body .text-emerald-600,
+    body .text-emerald-700 {
         color: #a8d8ae;
     }
 
-    .hover\:text-rose-600:hover {
+    body .hover\:text-rose-600:hover {
         color: #ffb2c0;
     }
 
-    .hover\:text-emerald-600:hover,
-    .hover\:text-emerald-700:hover {
+    body .hover\:text-emerald-600:hover,
+    body .hover\:text-emerald-700:hover {
         color: #a8d8ae;
     }
 
-    .hover\:text-slate-700:hover,
-    .hover\:text-slate-900:hover {
+    body .hover\:text-slate-700:hover,
+    body .hover\:text-slate-900:hover {
         color: var(--md-on-surface);
     }
 
-    .border-emerald-200,
-    .border-emerald-200\/70 {
+    body .border-emerald-200,
+    body .border-emerald-200\/70 {
         border-color: #365d3e;
     }
 
-    .hover\:bg-emerald-50:hover {
+    body .hover\:bg-emerald-50:hover {
         background-color: #1d3326;
     }
 
-    .hover\:bg-emerald-100:hover {
+    body .hover\:bg-emerald-100:hover {
         background-color: #284431;
     }
 
-    .hover\:bg-slate-50:hover,
-    .hover\:bg-slate-100:hover {
+    body .hover\:bg-slate-50:hover,
+    body .hover\:bg-slate-100:hover {
         background-color: var(--md-surface-container);
     }
 
-    .hover\:bg-slate-200:hover {
+    body .hover\:bg-slate-200:hover {
         background-color: #3a3740;
     }
 
-    input::placeholder,
-    textarea::placeholder {
+    body input.placeholder-slate-400::placeholder,
+    body textarea.placeholder-slate-400::placeholder {
         color: #938f99;
     }
 
