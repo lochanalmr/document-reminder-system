@@ -942,7 +942,7 @@ function renderDocuments() {
                         : 'bg-indigo-50 text-indigo-700 border-indigo-200/70';
 
                 return `
-                    <div class="relative grid grid-cols-[24px_1fr] sm:grid-cols-[112px_28px_1fr] gap-3 sm:gap-4 items-start animate-fade-in">
+                    <div class="relative grid grid-cols-[24px_minmax(0,1fr)] sm:grid-cols-[112px_28px_minmax(0,1fr)] gap-3 sm:gap-4 items-start animate-fade-in">
                         <!-- Desktop Date Column -->
                         <div class="hidden sm:flex flex-col items-end pt-3 text-right">
                             <span class="text-sm font-bold ${vis.dateText} leading-tight">${parts.month} ${parts.day}</span>
@@ -956,7 +956,7 @@ function renderDocuments() {
                         </div>
 
                         <!-- Horizontal Document Card -->
-                        <article class="bg-white rounded-2xl border border-slate-200/80 border-l-4 ${vis.accentBorder} shadow-sm hover:shadow-md transition p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3.5 ${isArchive ? 'opacity-90' : ''}">
+                        <article class="min-w-0 bg-white rounded-2xl border border-slate-200/80 border-l-4 ${vis.accentBorder} shadow-sm hover:shadow-md transition p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center gap-3.5 ${isArchive ? 'opacity-90' : ''}">
                             <!-- Mobile inline date badge -->
                             <div class="flex sm:hidden items-center justify-between gap-2 pb-2 border-b border-slate-100">
                                 <span class="text-xs font-bold ${vis.dateText}">${formatDisplayDate(doc.docDate)}</span>
@@ -969,7 +969,7 @@ function renderDocuments() {
                                 <div class="flex items-center gap-3.5 flex-1 min-w-0 cursor-pointer group" data-action="view" data-id="${doc.id}">
                                     ${renderThumbnailHtml(doc, 'w-14 h-14 sm:w-16 sm:h-16')}
                                     <div class="min-w-0 flex-1">
-                                        <h4 class="text-sm font-semibold ${isArchive ? 'text-slate-600 line-through decoration-slate-400' : 'text-slate-900'} group-hover:text-indigo-600 transition truncate">${escapeHtml(doc.title)}</h4>
+                                        <h4 class="text-sm font-semibold ${isArchive ? 'text-slate-600 line-through decoration-slate-400' : 'text-slate-900'} group-hover:text-indigo-600 transition break-words sm:truncate">${escapeHtml(doc.title)}</h4>
                                         <div class="flex flex-wrap items-center gap-1.5 mt-1">
                                             ${doc.tag ? `<span class="text-[10px] font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">${escapeHtml(doc.tag)}</span>` : ''}
                                             <span class="text-[10px] font-bold border px-1.5 py-0.5 rounded-md ${typeBadgeCls}">${shortType}</span>
