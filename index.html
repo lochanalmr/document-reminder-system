@@ -80,12 +80,6 @@
                     </button>
                 </div>
 
-                <button id="scrollToUploadBtn" class="sm:hidden inline-flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-medium px-3 py-2 rounded-lg transition">
-                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
-                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
-                    </svg>
-                    Upload
-                </button>
             </div>
         </div>
     </header>
@@ -118,7 +112,7 @@
         <section id="pushReminderPanel" class="hidden mb-5 bg-white border border-slate-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
                 <p class="text-sm font-semibold text-slate-900">Push reminders</p>
-                <p id="pushReminderMessage" class="text-xs text-slate-600 mt-1" aria-live="polite">
+                <p id="pushReminderMessage" class="hidden text-xs text-slate-600 mt-1" aria-live="polite">
                     Get a notification at 8:00 AM local time on the due date.
                 </p>
             </div>
@@ -134,16 +128,15 @@
             <section id="uploadSection" class="order-2 lg:col-span-4 xl:col-span-4 bg-white rounded-2xl border border-slate-200/80 shadow-sm p-5 sm:p-6 lg:sticky lg:top-24">
                 <div class="flex items-center justify-between mb-4">
                     <h2 class="text-base font-semibold text-slate-900">Upload Document</h2>
-                    <span class="text-[11px] font-medium text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full">JPG • PNG • PDF</span>
                 </div>
 
                 <form id="uploadForm" class="space-y-4" novalidate>
                     <!-- Drag & Drop File Area -->
                     <div>
-                        <label class="block text-xs font-medium text-slate-700 mb-1.5">Document File <span class="text-rose-500">*</span></label>
-                        <div id="dropzone" tabindex="0" role="button" aria-label="Upload document file"
+                        <label class="block text-xs font-medium text-slate-700 mb-1.5">Document File <span class="text-slate-400 font-normal">(optional)</span></label>
+                        <div id="dropzone" tabindex="0" role="button" aria-label="Select an optional document file"
                              class="relative border-2 border-dashed border-slate-300 rounded-xl p-5 text-center cursor-pointer transition-all duration-150 hover:border-indigo-400 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-500/40">
-                            <input type="file" id="fileInput" accept=".jpg,.jpeg,.png,.pdf,image/jpeg,image/png,application/pdf" class="hidden">
+                            <input type="file" id="fileInput" accept=".jpg,.jpeg,.png,.gif,.webp,.heic,.heif,.svg,.pdf,.doc,.docx,.odt,.rtf,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.odp,.txt,.md,image/jpeg,image/png,image/gif,image/webp,image/heic,image/heif,image/svg+xml,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.oasis.opendocument.text,application/rtf,application/vnd.ms-excel,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.oasis.opendocument.spreadsheet,text/csv,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.oasis.opendocument.presentation,text/plain,text/markdown" class="hidden">
 
                             <!-- Empty Dropzone Prompt -->
                             <div id="dropzonePrompt" class="flex flex-col items-center justify-center py-2">
@@ -155,18 +148,18 @@
                                 <p class="text-sm font-medium text-slate-700">
                                     <span class="text-indigo-600 hover:underline">Click to browse</span> or drag & drop
                                 </p>
-                                <p class="text-xs text-slate-400 mt-1">JPG, JPEG, PNG, or PDF</p>
+                                <p class="text-xs text-slate-400 mt-1">Images, PDF, Office, CSV, and text files</p>
                             </div>
 
                             <!-- Selected File Thumbnail Preview -->
                             <div id="filePreviewArea" class="hidden animate-fade-in">
                                 <div class="relative rounded-lg overflow-hidden bg-slate-100 border border-slate-200 mb-2.5 flex items-center justify-center h-36">
                                     <img id="imagePreview" src="" alt="Preview" class="hidden w-full h-full object-contain">
-                                    <div id="pdfPreviewBadge" class="hidden flex-col items-center justify-center text-rose-600 p-4">
+                                    <div id="fileTypePreviewBadge" class="hidden flex-col items-center justify-center text-slate-600 p-4">
                                         <svg class="w-12 h-12 mb-1" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
                                             <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                                         </svg>
-                                        <span class="text-xs font-semibold uppercase tracking-wide">PDF Document</span>
+                                        <span id="fileTypePreviewText" class="text-xs font-semibold uppercase tracking-wide">Document File</span>
                                     </div>
                                     <button type="button" id="clearFileBtn" title="Remove selected file"
                                             class="absolute top-2 right-2 bg-slate-900/75 hover:bg-slate-900 text-white rounded-full p-1.5 transition">
@@ -185,7 +178,7 @@
                     <!-- Document Title -->
                     <div>
                         <label for="docTitle" class="block text-xs font-medium text-slate-700 mb-1.5">
-                            Document Title <span class="text-slate-400 font-normal">(auto-fills from file)</span>
+                            Document Title <span class="text-slate-400 font-normal">(auto-fills if a file is selected)</span>
                         </label>
                         <input type="text" id="docTitle" placeholder="e.g., Electricity Bill - Dec 2026"
                                class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition">
@@ -278,7 +271,7 @@
 
                 <!-- Controls Toolbar -->
                 <div class="bg-white rounded-2xl border border-slate-200/80 shadow-sm p-4 space-y-3">
-                    <div class="flex flex-col sm:flex-row gap-3">
+                    <div class="flex items-center gap-3">
                         <!-- Search Bar -->
                         <div class="relative flex-1">
                             <svg class="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -288,8 +281,18 @@
                                    class="w-full pl-10 pr-4 py-2 text-sm rounded-xl border border-slate-200 bg-slate-50/70 focus:bg-white focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition">
                         </div>
 
+                        <button type="button" id="searchFiltersToggleBtn" aria-label="Show filters and view options"
+                                aria-controls="searchFilters" aria-expanded="false" title="Show filters and view options"
+                                class="shrink-0 p-2 rounded-xl text-slate-600 hover:bg-slate-100 transition cursor-pointer">
+                            <svg id="searchFiltersToggleIcon" class="w-4 h-4 transition-transform" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="m6 9 6 6 6-6" />
+                            </svg>
+                        </button>
+                    </div>
+
+                    <div id="searchFilters" class="hidden space-y-3">
                         <!-- View Mode Toggle -->
-                        <div class="flex items-center bg-slate-100 p-1 rounded-xl self-start sm:self-auto shrink-0">
+                        <div class="flex items-center bg-slate-100 p-1 rounded-xl self-start shrink-0 w-fit">
                             <button type="button" id="timelineViewBtn" title="Vertical Timeline view"
                                     class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition bg-white text-slate-900 shadow-sm cursor-pointer">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -305,7 +308,6 @@
                                 Grid
                             </button>
                         </div>
-                    </div>
 
                     <!-- Status filters -->
                     <div id="filterChipsRow" class="flex flex-wrap items-center gap-1.5 pt-2 border-t border-slate-100">
@@ -353,6 +355,7 @@
                             </select>
                         </div>
                     </div>
+                    </div>
                 </div>
 
                 <!-- Document Count / Active Status -->
@@ -375,7 +378,7 @@
                     </div>
                     <h3 id="emptyStateTitle" class="text-base font-semibold text-slate-900">Your reminder timeline is empty</h3>
                     <p id="emptyStateSubtitle" class="text-sm text-slate-500 mt-1 max-w-sm mx-auto">
-                        Upload your first JPG, PNG, or PDF document with a reminder date to see it appear along the timeline.
+                        Add a reminder with or without a JPG, PNG, or PDF attachment to see it appear along the timeline.
                     </p>
                 </div>
             </section>
@@ -395,6 +398,7 @@
                 </button>
                 <img id="modalImage" src="" alt="Document Preview" class="hidden max-w-full max-h-full object-contain rounded-lg">
                 <iframe id="modalPdfFrame" src="" title="PDF Preview" class="hidden w-full h-full min-h-[380px] lg:min-h-[600px] bg-white rounded-lg"></iframe>
+                <p id="modalPreviewMessage" class="hidden text-sm font-medium text-slate-300">No document attached</p>
             </div>
 
             <!-- Metadata & Edit Panel -->
@@ -446,7 +450,7 @@
                             <span id="modalFileMeta" class="font-medium text-slate-700"></span>
                         </div>
                         <div class="flex justify-between gap-2">
-                            <span class="text-slate-400">Uploaded</span>
+                            <span id="modalUploadedAtLabel" class="text-slate-400">Uploaded</span>
                             <span id="modalUploadedAt" class="font-medium text-slate-700"></span>
                         </div>
                         <div id="modalCompletedRow" class="hidden justify-between gap-2 pt-1.5 mt-1 border-t border-slate-200/70">
@@ -470,7 +474,7 @@
                             </svg>
                             <span id="modalToggleCompleteText">Mark Complete &amp; Archive</span>
                         </button>
-                        <div class="grid grid-cols-2 gap-2">
+                        <div id="modalFileActions" class="grid grid-cols-2 gap-2">
                             <button type="button" id="modalDownloadBtn" class="inline-flex items-center justify-center gap-1.5 border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold py-2.5 px-3 rounded-xl transition cursor-pointer">
                                 <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                     <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
@@ -499,7 +503,7 @@
                 </svg>
             </div>
             <h3 id="deleteConfirmTitle" class="text-base font-semibold text-slate-900">Permanently delete document?</h3>
-            <p id="deleteConfirmMessage" class="text-sm text-slate-500 mt-1">This will permanently erase <span id="deleteDocName" class="font-medium text-slate-700"></span> and its stored file from the database. This cannot be undone.</p>
+            <p id="deleteConfirmMessage" class="text-sm text-slate-500 mt-1">This will permanently erase <span id="deleteDocName" class="font-medium text-slate-700"></span> and any attached file from the database. This cannot be undone.</p>
             <div class="mt-5 flex items-center justify-end gap-2.5">
                 <button type="button" id="cancelDeleteBtn" class="px-4 py-2 text-sm font-medium text-slate-600 hover:bg-slate-100 rounded-xl transition cursor-pointer">Cancel</button>
                 <button type="button" id="confirmDeleteBtn" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition cursor-pointer">Delete Permanently</button>

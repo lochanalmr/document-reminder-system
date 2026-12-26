@@ -4,6 +4,54 @@
 const DB_NAME = 'DocVaultDB';
 const DB_VERSION = 1;
 const STORE_NAME = 'documents';
+const FILE_TYPE_BY_EXTENSION = {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.gif': 'image/gif',
+    '.webp': 'image/webp',
+    '.heic': 'image/heic',
+    '.heif': 'image/heif',
+    '.svg': 'image/svg+xml',
+    '.pdf': 'application/pdf',
+    '.doc': 'application/msword',
+    '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    '.odt': 'application/vnd.oasis.opendocument.text',
+    '.rtf': 'application/rtf',
+    '.xls': 'application/vnd.ms-excel',
+    '.xlsx': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    '.ods': 'application/vnd.oasis.opendocument.spreadsheet',
+    '.csv': 'text/csv',
+    '.ppt': 'application/vnd.ms-powerpoint',
+    '.pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+    '.odp': 'application/vnd.oasis.opendocument.presentation',
+    '.txt': 'text/plain',
+    '.md': 'text/markdown'
+};
+const FILE_LABEL_BY_EXTENSION = {
+    '.jpg': 'JPG',
+    '.jpeg': 'JPG',
+    '.png': 'PNG',
+    '.gif': 'GIF',
+    '.webp': 'WEBP',
+    '.heic': 'HEIC',
+    '.heif': 'HEIF',
+    '.svg': 'SVG',
+    '.pdf': 'PDF',
+    '.doc': 'DOC',
+    '.docx': 'DOCX',
+    '.odt': 'ODT',
+    '.rtf': 'RTF',
+    '.xls': 'XLS',
+    '.xlsx': 'XLSX',
+    '.ods': 'ODS',
+    '.csv': 'CSV',
+    '.ppt': 'PPT',
+    '.pptx': 'PPTX',
+    '.odp': 'ODP',
+    '.txt': 'TXT',
+    '.md': 'MD'
+};
 
 let dbInstance = null;
 
@@ -68,8 +116,8 @@ async function deleteDocumentFromDB(id) {
 // ============================================================
 // 2. App State & DOM References
 // ============================================================
-const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'application/pdf'];
-const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.pdf'];
+const ALLOWED_TYPES = [...new Set(Object.values(FILE_TYPE_BY_EXTENSION))];
+const ALLOWED_EXTENSIONS = Object.keys(FILE_TYPE_BY_EXTENSION);
 const ARCHIVE_RETENTION_DAYS = 30;
 const ARCHIVE_RETENTION_MS = ARCHIVE_RETENTION_DAYS * 24 * 60 * 60 * 1000;
 
@@ -103,7 +151,8 @@ const fileInput = document.getElementById('fileInput');
 const dropzonePrompt = document.getElementById('dropzonePrompt');
 const filePreviewArea = document.getElementById('filePreviewArea');
 const imagePreview = document.getElementById('imagePreview');
-const pdfPreviewBadge = document.getElementById('pdfPreviewBadge');
+const fileTypePreviewBadge = document.getElementById('fileTypePreviewBadge');
+const fileTypePreviewText = document.getElementById('fileTypePreviewText');
 const selectedFileName = document.getElementById('selectedFileName');
 const selectedFileMeta = document.getElementById('selectedFileMeta');
 const clearFileBtn = document.getElementById('clearFileBtn');
@@ -113,10 +162,12 @@ const docTagInput = document.getElementById('docTag');
 const docNoteInput = document.getElementById('docNote');
 const fileError = document.getElementById('fileError');
 const dateError = document.getElementById('dateError');
-const scrollToUploadBtn = document.getElementById('scrollToUploadBtn');
 
 // Library controls
 const searchInput = document.getElementById('searchInput');
+const searchFiltersToggleBtn = document.getElementById('searchFiltersToggleBtn');
+const searchFilters = document.getElementById('searchFilters');
+const searchFiltersToggleIcon = document.getElementById('searchFiltersToggleIcon');
 const monthFilter = document.getElementById('monthFilter');
 const exactDateFilter = document.getElementById('exactDateFilter');
 const clearFiltersBtn = document.getElementById('clearFiltersBtn');
@@ -155,6 +206,9 @@ const editNote = document.getElementById('editNote');
 const modalFileName = document.getElementById('modalFileName');
 const modalFileMeta = document.getElementById('modalFileMeta');
 const modalUploadedAt = document.getElementById('modalUploadedAt');
+const modalUploadedAtLabel = document.getElementById('modalUploadedAtLabel');
+const modalPreviewMessage = document.getElementById('modalPreviewMessage');
+const modalFileActions = document.getElementById('modalFileActions');
 const modalCompletedRow = document.getElementById('modalCompletedRow');
 const modalCompletedAt = document.getElementById('modalCompletedAt');
 const modalAutoDeleteRow = document.getElementById('modalAutoDeleteRow');
@@ -216,9 +270,26 @@ function formatFileSize(bytes) {
 }
 
 function getShortType(mimeType, fileName = '') {
-    if (mimeType === 'application/pdf' || fileName.toLowerCase().endsWith('.pdf')) return 'PDF';
-    if (mimeType === 'image/png' || fileName.toLowerCase().endsWith('.png')) return 'PNG';
-    return 'JPG';
+    if (!mimeType && !fileName) return 'No attachment';
+    const lowerName = (fileName || '').toLowerCase();
+    const extension = ALLOWED_EXTENSIONS.find(ext => lowerName.endsWith(ext));
+    if (extension) return FILE_LABEL_BY_EXTENSION[extension];
+    const matchingExtension = ALLOWED_EXTENSIONS.find(ext => FILE_TYPE_BY_EXTENSION[ext] === mimeType);
+    return matchingExtension ? FILE_LABEL_BY_EXTENSION[matchingExtension] : 'FILE';
+}
+
+function hasDocumentFile(doc) {
+    return Boolean(doc.fileBlob || doc.fileName || doc.storagePath);
+}
+
+function isPdfFile(doc) {
+    return doc.fileType === 'application/pdf' || (doc.fileName || '').toLowerCase().endsWith('.pdf');
+}
+
+function isPreviewableImage(doc) {
+    const lowerName = (doc.fileName || '').toLowerCase();
+    return ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'].includes(doc.fileType)
+        || ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg'].some(ext => lowerName.endsWith(ext));
 }
 
 function formatDisplayDate(isoDate) {
@@ -394,6 +465,12 @@ function isValidFile(file) {
     return ALLOWED_TYPES.includes(file.type) || extValid;
 }
 
+function getFileType(file) {
+    const lowerName = file.name.toLowerCase();
+    const extension = ALLOWED_EXTENSIONS.find(ext => lowerName.endsWith(ext));
+    return (extension && FILE_TYPE_BY_EXTENSION[extension]) || file.type || 'application/octet-stream';
+}
+
 // ============================================================
 // 4. Upload Form Logic
 // ============================================================
@@ -402,7 +479,7 @@ function handleSelectedFile(file) {
 
     if (!file) return;
     if (!isValidFile(file)) {
-        fileError.textContent = 'Please select a valid JPG, JPEG, PNG, or PDF file.';
+        fileError.textContent = 'Please select a supported image, PDF, Office, CSV, or text file.';
         fileError.classList.remove('hidden');
         return;
     }
@@ -413,23 +490,30 @@ function handleSelectedFile(file) {
     }
 
     selectedFile = file;
-    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    const selectedFileType = getFileType(file);
+    const selectedDoc = { fileType: selectedFileType, fileName: file.name };
 
     dropzonePrompt.classList.add('hidden');
     filePreviewArea.classList.remove('hidden');
     selectedFileName.textContent = file.name;
-    selectedFileMeta.textContent = `${getShortType(file.type, file.name)} • ${formatFileSize(file.size)}`;
+    selectedFileMeta.textContent = `${getShortType(selectedFileType, file.name)} • ${formatFileSize(file.size)}`;
 
-    if (isPdf) {
+    if (isPdfFile(selectedDoc)) {
         imagePreview.classList.add('hidden');
-        pdfPreviewBadge.classList.remove('hidden');
-        pdfPreviewBadge.classList.add('flex');
-    } else {
+        fileTypePreviewBadge.classList.remove('hidden');
+        fileTypePreviewBadge.classList.add('flex');
+        fileTypePreviewText.textContent = 'PDF document';
+    } else if (isPreviewableImage(selectedDoc)) {
         selectedPreviewUrl = URL.createObjectURL(file);
         imagePreview.src = selectedPreviewUrl;
         imagePreview.classList.remove('hidden');
-        pdfPreviewBadge.classList.add('hidden');
-        pdfPreviewBadge.classList.remove('flex');
+        fileTypePreviewBadge.classList.add('hidden');
+        fileTypePreviewBadge.classList.remove('flex');
+    } else {
+        imagePreview.classList.add('hidden');
+        fileTypePreviewBadge.classList.remove('hidden');
+        fileTypePreviewBadge.classList.add('flex');
+        fileTypePreviewText.textContent = `${getShortType(selectedFileType, file.name)} file`;
     }
 
     // Auto-fill title if blank
@@ -508,22 +592,12 @@ clearFileBtn.addEventListener('click', (e) => {
     imagePreview.src = '';
 });
 
-scrollToUploadBtn.addEventListener('click', () => {
-    document.getElementById('uploadSection').scrollIntoView({ behavior: 'smooth' });
-});
-
 uploadForm.addEventListener('submit', async (e) => {
     e.preventDefault();
     let valid = true;
 
     fileError.classList.add('hidden');
     dateError.classList.add('hidden');
-
-    if (!selectedFile) {
-        fileError.textContent = 'Please select a document file to upload.';
-        fileError.classList.remove('hidden');
-        valid = false;
-    }
 
     if (!docDateInput.value) {
         dateError.textContent = 'Please choose a reminder date for this document.';
@@ -539,13 +613,13 @@ uploadForm.addEventListener('submit', async (e) => {
     try {
         let newDoc = {
             id: (crypto && crypto.randomUUID) ? crypto.randomUUID() : `doc_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`,
-            title: docTitleInput.value.trim() || stripExtension(selectedFile.name) || 'Untitled Document',
+            title: docTitleInput.value.trim() || (selectedFile ? stripExtension(selectedFile.name) : '') || 'Untitled Reminder',
             docDate: docDateInput.value,
             tag: docTagInput.value.trim(),
             note: docNoteInput.value.trim(),
-            fileName: selectedFile.name,
-            fileType: selectedFile.type || (selectedFile.name.toLowerCase().endsWith('.pdf') ? 'application/pdf' : 'image/jpeg'),
-            fileSize: selectedFile.size,
+            fileName: selectedFile ? selectedFile.name : null,
+            fileType: selectedFile ? getFileType(selectedFile) : null,
+            fileSize: selectedFile ? selectedFile.size : 0,
             fileBlob: selectedFile,
             uploadedAt: Date.now()
         };
@@ -557,14 +631,17 @@ uploadForm.addEventListener('submit', async (e) => {
         }
 
         documents.push(newDoc);
+        const hasAttachment = Boolean(newDoc.fileBlob);
         resetUploadForm();
         populateMonthFilter();
         renderDynamicTagChips();
         renderDocuments();
-        showToast(currentUser ? 'Document uploaded & synced!' : 'Document added locally!');
+        showToast(currentUser
+            ? (hasAttachment ? 'Document uploaded & synced!' : 'Reminder synced!')
+            : (hasAttachment ? 'Document added locally!' : 'Reminder added locally!'));
     } catch (err) {
         console.error('Failed to save document:', err);
-        showToast(currentUser ? (err.message || 'Could not upload document to cloud.') : 'Could not save file. Storage may be full.', 'error');
+        showToast(currentUser ? (err.message || 'Could not save reminder to cloud.') : 'Could not save reminder.', 'error');
     } finally {
         submitBtn.disabled = false;
     }
@@ -708,14 +785,34 @@ function getFilteredAndSortedDocs() {
 }
 
 function renderThumbnailHtml(doc, sizeClasses = 'w-14 h-14') {
+    if (!hasDocumentFile(doc)) {
+        return `
+            <div class="${sizeClasses} rounded-xl bg-slate-100 border border-slate-200 text-slate-400 flex flex-col items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l5 5v13H7a2 2 0 01-2-2V5a2 2 0 012-2zM14 3v5h5" />
+                </svg>
+                <span class="text-[8px] font-medium mt-0.5">No file</span>
+            </div>
+        `;
+    }
     const shortType = getShortType(doc.fileType, doc.fileName);
-    if (shortType === 'PDF') {
+    if (isPdfFile(doc)) {
         return `
             <div class="${sizeClasses} rounded-xl bg-rose-50 border border-rose-200/70 text-rose-600 flex flex-col items-center justify-center shrink-0">
                 <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24">
                     <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                 </svg>
                 <span class="text-[9px] font-bold leading-none mt-0.5">PDF</span>
+            </div>
+        `;
+    }
+    if (!isPreviewableImage(doc)) {
+        return `
+            <div class="${sizeClasses} rounded-xl bg-indigo-50 border border-indigo-200/70 text-indigo-600 flex flex-col items-center justify-center shrink-0">
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l5 5v13H7a2 2 0 01-2-2V5a2 2 0 012-2zM14 3v5h5" />
+                </svg>
+                <span class="text-[8px] font-bold mt-0.5">${shortType}</span>
             </div>
         `;
     }
@@ -834,8 +931,11 @@ function renderDocuments() {
                     }
                     : getStatusVisuals(dateInfo.status);
                 const badgeLabel = isArchive ? expiryInfo.label : dateInfo.label;
-                const shortType = getShortType(doc.fileType, doc.fileName);
-                const typeBadgeCls = shortType === 'PDF'
+                const hasFile = hasDocumentFile(doc);
+                const shortType = hasFile ? getShortType(doc.fileType, doc.fileName) : 'No attachment';
+                const typeBadgeCls = !hasFile
+                    ? 'bg-slate-100 text-slate-600 border-slate-200'
+                    : shortType === 'PDF'
                     ? 'bg-rose-50 text-rose-700 border-rose-200/70'
                     : shortType === 'PNG'
                         ? 'bg-emerald-50 text-emerald-700 border-emerald-200/70'
@@ -873,7 +973,7 @@ function renderDocuments() {
                                         <div class="flex flex-wrap items-center gap-1.5 mt-1">
                                             ${doc.tag ? `<span class="text-[10px] font-medium bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">${escapeHtml(doc.tag)}</span>` : ''}
                                             <span class="text-[10px] font-bold border px-1.5 py-0.5 rounded-md ${typeBadgeCls}">${shortType}</span>
-                                            <span class="text-[11px] text-slate-400">${formatFileSize(doc.fileSize)}</span>
+                                            ${hasFile ? `<span class="text-[11px] text-slate-400">${formatFileSize(doc.fileSize)}</span>` : ''}
                                         </div>
                                         ${isArchive && doc.completedAt ? `<p class="text-[11px] text-emerald-700 mt-1">Completed ${formatRelativeTimestamp(doc.completedAt)}</p>` : ''}
                                         ${!isArchive && doc.note ? `<p class="text-xs text-slate-500 mt-1.5 line-clamp-1">${escapeHtml(doc.note)}</p>` : ''}
@@ -898,12 +998,12 @@ function renderDocuments() {
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                     </svg>
                                 </button>
-                                <button type="button" data-action="download" data-id="${doc.id}" title="Download"
+                                ${hasFile ? `<button type="button" data-action="download" data-id="${doc.id}" title="Download"
                                         class="p-2 rounded-lg text-slate-500 hover:text-emerald-600 hover:bg-emerald-50 transition cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
                                     </svg>
-                                </button>
+                                </button>` : ''}
                                 <button type="button" data-action="delete" data-id="${doc.id}" title="Delete permanently"
                                         class="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-rose-50 transition cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
@@ -937,7 +1037,8 @@ function renderDocuments() {
         gridViewContainer.classList.remove('hidden');
 
         gridViewContainer.innerHTML = filtered.map(doc => {
-            const shortType = getShortType(doc.fileType, doc.fileName);
+            const hasFile = hasDocumentFile(doc);
+            const shortType = hasFile ? getShortType(doc.fileType, doc.fileName) : 'No attachment';
             const dateInfo = getDateStatus(doc.docDate);
             const expiryInfo = isArchive ? getArchiveExpiryInfo(doc.completedAt) : null;
             const vis = isArchive
@@ -950,14 +1051,28 @@ function renderDocuments() {
                 : getStatusVisuals(dateInfo.status);
             const badgeLabel = isArchive ? expiryInfo.label : dateInfo.label;
             const url = getObjectUrlForDoc(doc);
-            const previewBlock = shortType === 'PDF'
+            const previewBlock = !hasFile
+                ? `<div class="w-full h-40 bg-slate-100 flex flex-col items-center justify-center text-slate-400">
+                        <svg class="w-12 h-12" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l5 5v13H7a2 2 0 01-2-2V5a2 2 0 012-2zM14 3v5h5" />
+                        </svg>
+                        <span class="text-xs font-medium mt-1">NO ATTACHMENT</span>
+                   </div>`
+                : isPdfFile(doc)
                 ? `<div class="w-full h-40 bg-rose-50/70 flex flex-col items-center justify-center text-rose-600">
                         <svg class="w-12 h-12" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" d="M7 21h10a2 2 0 002-2V9.414a1 1 0 00-.293-.707l-5.414-5.414A1 1 0 0012.586 3H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
                         </svg>
                         <span class="text-xs font-bold mt-1">PDF DOCUMENT</span>
                    </div>`
-                : `<img src="${url}" alt="${escapeHtml(doc.title)}" class="w-full h-40 object-cover">`;
+                : isPreviewableImage(doc)
+                    ? `<img src="${url}" alt="${escapeHtml(doc.title)}" class="w-full h-40 object-cover">`
+                    : `<div class="w-full h-40 bg-indigo-50 flex flex-col items-center justify-center text-indigo-600">
+                            <svg class="w-12 h-12" fill="none" stroke="currentColor" stroke-width="1.5" viewBox="0 0 24 24" aria-hidden="true">
+                                <path stroke-linecap="round" stroke-linejoin="round" d="M7 3h7l5 5v13H7a2 2 0 01-2-2V5a2 2 0 012-2zM14 3v5h5" />
+                            </svg>
+                            <span class="text-xs font-bold mt-1">${shortType} FILE</span>
+                       </div>`;
 
             return `
                 <article class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-hidden flex flex-col hover:shadow-md transition animate-fade-in ${isArchive ? 'opacity-90' : ''}">
@@ -978,7 +1093,7 @@ function renderDocuments() {
                         ${isArchive && doc.completedAt ? `<p class="text-[11px] text-emerald-700 mt-2">Completed ${formatRelativeTimestamp(doc.completedAt)}</p>` : ''}
                         ${!isArchive && doc.note ? `<p class="text-xs text-slate-500 mt-2 line-clamp-2">${escapeHtml(doc.note)}</p>` : ''}
                         <div class="mt-auto pt-3 flex items-center justify-between border-t border-slate-100 text-xs text-slate-400">
-                            <span>${formatFileSize(doc.fileSize)}</span>
+                            <span>${hasFile ? formatFileSize(doc.fileSize) : 'No attachment'}</span>
                             <div class="flex items-center gap-1">
                                 ${isArchive ? `
                                 <button type="button" data-action="toggle-complete" data-id="${doc.id}" title="Restore to Active" class="p-1.5 rounded-lg text-emerald-600 hover:bg-emerald-50 transition cursor-pointer">
@@ -993,11 +1108,11 @@ function renderDocuments() {
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z" />
                                     </svg>
                                 </button>
-                                <button type="button" data-action="download" data-id="${doc.id}" title="Download" class="p-1.5 rounded-lg hover:bg-emerald-50 hover:text-emerald-600 transition cursor-pointer">
+                                ${hasFile ? `<button type="button" data-action="download" data-id="${doc.id}" title="Download" class="p-1.5 rounded-lg hover:bg-emerald-50 hover:text-emerald-600 transition cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V4" />
                                     </svg>
-                                </button>
+                                </button>` : ''}
                                 <button type="button" data-action="delete" data-id="${doc.id}" title="Delete permanently" class="p-1.5 rounded-lg hover:bg-rose-50 hover:text-rose-600 transition cursor-pointer">
                                     <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
                                         <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
@@ -1121,6 +1236,15 @@ gridViewBtn.addEventListener('click', () => {
 });
 
 // Filters & Sort listeners
+searchFiltersToggleBtn.addEventListener('click', () => {
+    const expanded = searchFiltersToggleBtn.getAttribute('aria-expanded') === 'true';
+    const nextExpanded = !expanded;
+    searchFiltersToggleBtn.setAttribute('aria-expanded', String(nextExpanded));
+    searchFiltersToggleBtn.setAttribute('aria-label', nextExpanded ? 'Hide filters and view options' : 'Show filters and view options');
+    searchFiltersToggleBtn.title = nextExpanded ? 'Hide filters and view options' : 'Show filters and view options';
+    searchFilters.classList.toggle('hidden', !nextExpanded);
+    searchFiltersToggleIcon.classList.toggle('rotate-180', nextExpanded);
+});
 searchInput.addEventListener('input', renderDocuments);
 sortSelect.addEventListener('change', renderDocuments);
 monthFilter.addEventListener('change', () => {
@@ -1151,6 +1275,7 @@ async function openPreviewModal(doc) {
         modalObjectUrl = null;
     }
 
+    const hasFile = hasDocumentFile(doc);
     let mediaUrl = '';
     if (doc.fileBlob) {
         modalObjectUrl = URL.createObjectURL(doc.fileBlob);
@@ -1167,9 +1292,19 @@ async function openPreviewModal(doc) {
         }
     }
 
-    const isPdf = getShortType(doc.fileType, doc.fileName) === 'PDF';
-
-    if (isPdf) {
+    const isPdf = isPdfFile(doc);
+    const canPreviewImage = isPreviewableImage(doc);
+    const canPreview = hasFile && (isPdf || canPreviewImage);
+    modalPreviewMessage.textContent = hasFile
+        ? `Preview is unavailable for ${getShortType(doc.fileType, doc.fileName)} files. Download to open this file.`
+        : 'No document attached';
+    modalPreviewMessage.classList.toggle('hidden', canPreview);
+    if (!canPreview) {
+        modalImage.classList.add('hidden');
+        modalImage.src = '';
+        modalPdfFrame.classList.add('hidden');
+        modalPdfFrame.src = '';
+    } else if (isPdf) {
         modalImage.classList.add('hidden');
         modalPdfFrame.src = mediaUrl;
         modalPdfFrame.classList.remove('hidden');
@@ -1185,9 +1320,13 @@ async function openPreviewModal(doc) {
     editDate.value = doc.docDate;
     editTag.value = doc.tag || '';
     editNote.value = doc.note || '';
-    modalFileName.textContent = doc.fileName;
-    modalFileMeta.textContent = `${getShortType(doc.fileType, doc.fileName)} • ${formatFileSize(doc.fileSize)}`;
+    modalFileName.textContent = doc.fileName || 'No attachment';
+    modalFileMeta.textContent = hasFile ? `${getShortType(doc.fileType, doc.fileName)} • ${formatFileSize(doc.fileSize)}` : 'No file attached';
+    modalUploadedAtLabel.textContent = hasFile ? 'Uploaded' : 'Created';
     modalUploadedAt.textContent = formatRelativeTimestamp(doc.uploadedAt);
+    modalDownloadBtn.classList.toggle('hidden', !hasFile);
+    modalFileActions.classList.toggle('grid-cols-1', !hasFile);
+    modalFileActions.classList.toggle('grid-cols-2', hasFile);
     updateModalCompletionUI(doc);
 
     previewModal.classList.remove('hidden');
@@ -1306,8 +1445,8 @@ modalDeleteBtn.addEventListener('click', () => {
 function promptDeleteDocument(doc) {
     pendingDeleteId = doc.id;
     pendingDeleteAllArchived = false;
-    deleteConfirmTitle.textContent = 'Permanently delete document?';
-    deleteConfirmMessage.innerHTML = `This will permanently erase <span id="deleteDocName" class="font-medium text-slate-700">"${escapeHtml(doc.title)}"</span> and its stored file from the database. This cannot be undone.`;
+    deleteConfirmTitle.textContent = 'Permanently delete reminder?';
+    deleteConfirmMessage.innerHTML = `This will permanently erase <span id="deleteDocName" class="font-medium text-slate-700">"${escapeHtml(doc.title)}"</span> and any attached file from the database. This cannot be undone.`;
     confirmDeleteBtn.textContent = 'Delete Permanently';
     deleteConfirmModal.classList.remove('hidden');
     deleteConfirmModal.classList.add('flex');
@@ -1435,18 +1574,22 @@ async function refreshPushReminderUI() {
             await cloud.savePushSubscription(subscription, timeZone);
             togglePushRemindersBtn.textContent = 'Turn off on this device';
             pushReminderMessage.textContent = 'Notifications are enabled here for 8:00 AM local time on each due date.';
+            pushReminderMessage.classList.add('hidden');
         } else if (Notification.permission === 'denied') {
             togglePushRemindersBtn.textContent = 'Notifications blocked';
             pushReminderMessage.textContent = 'Allow notifications for RemindMe in your browser settings to receive reminders.';
+            pushReminderMessage.classList.remove('hidden');
         } else {
             togglePushRemindersBtn.textContent = 'Enable on this device';
             pushReminderMessage.textContent = 'Get a notification at 8:00 AM local time on each due date.';
+            pushReminderMessage.classList.remove('hidden');
         }
     } catch (error) {
         console.error('Could not refresh push reminder status:', error);
         pushReminderNeedsSync = true;
         togglePushRemindersBtn.textContent = subscription ? 'Retry notification setup' : 'Enable on this device';
         pushReminderMessage.textContent = "Could not sync this device's notification settings.";
+        pushReminderMessage.classList.remove('hidden');
     }
 }
 

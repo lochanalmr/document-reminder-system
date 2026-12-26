@@ -205,17 +205,22 @@
     async function uploadNewDocument(doc, userId) {
         const sb = ensureClient();
         const docId = isUUID(doc.id) ? doc.id : generateUUID();
-        const storagePath = buildStoragePath(userId, docId, doc.fileName);
+        const fileName = doc.fileName || null;
+        const storagePath = doc.fileBlob ? buildStoragePath(userId, docId, fileName) : null;
 
-        const contentType = doc.fileType || (doc.fileBlob && doc.fileBlob.type) || 'application/octet-stream';
-        const { error: uploadErr } = await sb.storage
-            .from(BUCKET)
-            .upload(storagePath, doc.fileBlob, {
-                contentType,
-                upsert: true
-            });
+        const contentType = doc.fileBlob
+            ? (doc.fileType || doc.fileBlob.type || 'application/octet-stream')
+            : null;
+        if (doc.fileBlob) {
+            const { error: uploadErr } = await sb.storage
+                .from(BUCKET)
+                .upload(storagePath, doc.fileBlob, {
+                    contentType,
+                    upsert: true
+                });
 
-        if (uploadErr) throw uploadErr;
+            if (uploadErr) throw uploadErr;
+        }
 
         const payload = {
             id: docId,
@@ -224,7 +229,7 @@
             doc_date: doc.docDate,
             tag: doc.tag || '',
             note: doc.note || '',
-            file_name: doc.fileName,
+            file_name: fileName,
             file_type: contentType,
             file_size: Number(doc.fileSize) || (doc.fileBlob ? doc.fileBlob.size : 0),
             storage_path: storagePath,
@@ -240,16 +245,20 @@
 
         if (dbErr) {
             // Roll back orphan storage file
-            await sb.storage.from(BUCKET).remove([storagePath]).catch(() => {});
+            if (storagePath) {
+                await sb.storage.from(BUCKET).remove([storagePath]).catch(() => {});
+            }
             throw dbErr;
         }
 
         const saved = rowToDoc(data);
         saved.fileBlob = doc.fileBlob || null;
-        try {
-            saved.previewUrl = await getSignedUrl(saved.storagePath, 3600);
-        } catch (e) {
-            saved.previewUrl = '';
+        if (saved.storagePath) {
+            try {
+                saved.previewUrl = await getSignedUrl(saved.storagePath, 3600);
+            } catch (e) {
+                saved.previewUrl = '';
+            }
         }
         return saved;
     }
