@@ -1,4 +1,4 @@
-const CACHE_NAME = 'remindme-shell-v4';
+const CACHE_NAME = 'remindme-shell-v5';
 const APP_SHELL = [
     './',
     './index.html',
