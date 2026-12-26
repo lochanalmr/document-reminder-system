@@ -1543,8 +1543,8 @@ authForm.addEventListener('submit', async (e) => {
                 closeAuthModal();
                 showToast('Account created & signed in!');
             } else {
-                showAuthMessage('Account created! Please check your email inbox to confirm your address, then sign in.', 'success');
                 setAuthMode('signin');
+                showToast('Account created. Check your email to confirm your address before signing in.');
             }
         }
     } catch (err) {

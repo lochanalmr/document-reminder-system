@@ -99,7 +99,13 @@
 
     async function signUpWithPassword(email, password) {
         const sb = ensureClient();
-        const { data, error } = await sb.auth.signUp({ email, password });
+        const { data, error } = await sb.auth.signUp({
+            email,
+            password,
+            options: {
+                emailRedirectTo: 'https://document-reminder-system.vercel.app/'
+            }
+        });
         if (error) throw error;
         return data;
     }
