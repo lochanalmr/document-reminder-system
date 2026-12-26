@@ -18,7 +18,7 @@ The Supabase project already has migration versions `20261225083009` (`init_docu
    supabase db push
    ```
 
-   The two baseline versions are already recorded in the remote project; the push-reminder migration is the new one to apply.
+   The two baseline versions are already recorded in the remote project; apply any newer pending migrations, including push reminders, optional reminder attachments, and expanded file-type support.
 5. **Deploy the sender:** From the repository root, deploy the Edge Function with `supabase functions deploy send-push-reminders`.
 6. **Save the scheduler credentials:** In the Supabase Dashboard, open **SQL Editor** and run the following, replacing the placeholder with the exact `PUSH_CRON_SECRET` from step 3:
 
