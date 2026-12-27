@@ -10,6 +10,8 @@ const FILE_TYPE_BY_EXTENSION = {
     '.png': 'image/png',
     '.gif': 'image/gif',
     '.webp': 'image/webp',
+    '.avif': 'image/avif',
+    '.jxl': 'image/jxl',
     '.heic': 'image/heic',
     '.heif': 'image/heif',
     '.svg': 'image/svg+xml',
@@ -34,6 +36,8 @@ const FILE_LABEL_BY_EXTENSION = {
     '.png': 'PNG',
     '.gif': 'GIF',
     '.webp': 'WEBP',
+    '.avif': 'AVIF',
+    '.jxl': 'JXL',
     '.heic': 'HEIC',
     '.heif': 'HEIF',
     '.svg': 'SVG',
@@ -208,6 +212,7 @@ const modalFileMeta = document.getElementById('modalFileMeta');
 const modalUploadedAt = document.getElementById('modalUploadedAt');
 const modalUploadedAtLabel = document.getElementById('modalUploadedAtLabel');
 const modalPreviewMessage = document.getElementById('modalPreviewMessage');
+const modalOpenInNewTabBtn = document.getElementById('modalOpenInNewTabBtn');
 const modalFileActions = document.getElementById('modalFileActions');
 const modalCompletedRow = document.getElementById('modalCompletedRow');
 const modalCompletedAt = document.getElementById('modalCompletedAt');
@@ -230,13 +235,16 @@ const confirmDeleteBtn = document.getElementById('confirmDeleteBtn');
 const syncStatusDot = document.getElementById('syncStatusDot');
 const syncModeText = document.getElementById('syncModeText');
 const openAuthBtn = document.getElementById('openAuthBtn');
-const accountChip = document.getElementById('accountChip');
+const accountMenu = document.getElementById('accountMenu');
+const accountMenuBtn = document.getElementById('accountMenuBtn');
+const accountMenuDropdown = document.getElementById('accountMenuDropdown');
+const accountInitial = document.getElementById('accountInitial');
 const accountEmailText = document.getElementById('accountEmailText');
 const signOutBtn = document.getElementById('signOutBtn');
 const pushReminderPanel = document.getElementById('pushReminderPanel');
 const pushReminderMessage = document.getElementById('pushReminderMessage');
 const togglePushRemindersBtn = document.getElementById('togglePushRemindersBtn');
-const mainWorkspaceGrid = document.getElementById('mainWorkspaceGrid');
+const uploadSection = document.getElementById('uploadSection');
 const migrateBanner = document.getElementById('migrateBanner');
 const migrateBannerText = document.getElementById('migrateBannerText');
 const dismissMigrateBtn = document.getElementById('dismissMigrateBtn');
@@ -289,8 +297,8 @@ function isPdfFile(doc) {
 
 function isPreviewableImage(doc) {
     const lowerName = (doc.fileName || '').toLowerCase();
-    return ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml'].includes(doc.fileType)
-        || ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg'].some(ext => lowerName.endsWith(ext));
+    return ['image/jpeg', 'image/png', 'image/gif', 'image/webp', 'image/svg+xml', 'image/avif', 'image/jxl'].includes(doc.fileType)
+        || ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.svg', '.avif', '.jxl'].some(ext => lowerName.endsWith(ext));
 }
 
 function formatDisplayDate(isoDate) {
@@ -1271,10 +1279,7 @@ clearFiltersBtn.addEventListener('click', () => {
 // 6. Preview Modal, Edit, Download & Delete
 // ============================================================
 async function openPreviewModal(doc) {
-    if (modalObjectUrl) {
-        URL.revokeObjectURL(modalObjectUrl);
-        modalObjectUrl = null;
-    }
+    releaseModalObjectUrl();
 
     const hasFile = hasDocumentFile(doc);
     let mediaUrl = '';
@@ -1295,11 +1300,22 @@ async function openPreviewModal(doc) {
 
     const isPdf = isPdfFile(doc);
     const canPreviewImage = isPreviewableImage(doc);
-    const canPreview = hasFile && (isPdf || canPreviewImage);
-    modalPreviewMessage.textContent = hasFile
-        ? `Preview is unavailable for ${getShortType(doc.fileType, doc.fileName)} files. Download to open this file.`
-        : 'No document attached';
+    const canPreviewPdf = isPdf && window.matchMedia('(min-width: 1024px)').matches;
+    const isSafeMediaUrl = /^(?:blob:|https?:\/\/)/i.test(mediaUrl);
+    const canPreview = hasFile && isSafeMediaUrl && (canPreviewImage || canPreviewPdf);
+    const canOpenInNewTab = hasFile && isSafeMediaUrl && !canPreview;
+    if (!hasFile) {
+        modalPreviewMessage.textContent = 'No document attached';
+    } else if (!isSafeMediaUrl) {
+        modalPreviewMessage.textContent = 'Could not load the attached file.';
+    } else if (isPdf && !canPreviewPdf) {
+        modalPreviewMessage.textContent = 'PDF preview is available on desktop. Open it in a new tab on this device.';
+    } else {
+        modalPreviewMessage.textContent = `Preview is unavailable for ${getShortType(doc.fileType, doc.fileName)} files. Open this file in a new tab.`;
+    }
     modalPreviewMessage.classList.toggle('hidden', canPreview);
+    modalOpenInNewTabBtn.href = canOpenInNewTab ? mediaUrl : '';
+    modalOpenInNewTabBtn.classList.toggle('hidden', !canOpenInNewTab);
     if (!canPreview) {
         modalImage.classList.add('hidden');
         modalImage.src = '';
@@ -1363,10 +1379,14 @@ function closePreviewModal() {
     modalImage.src = '';
     modalPdfFrame.src = '';
     document.body.style.overflow = '';
-    if (modalObjectUrl) {
-        URL.revokeObjectURL(modalObjectUrl);
-        modalObjectUrl = null;
-    }
+    releaseModalObjectUrl();
+}
+
+function releaseModalObjectUrl() {
+    if (!modalObjectUrl) return;
+    const objectUrl = modalObjectUrl;
+    modalObjectUrl = null;
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
 }
 
 closeModalBtn.addEventListener('click', closePreviewModal);
@@ -1551,6 +1571,8 @@ document.addEventListener('keydown', (e) => {
             closeDeleteConfirm();
         } else if (!previewModal.classList.contains('hidden')) {
             closePreviewModal();
+        } else if (!accountMenuDropdown.classList.contains('hidden')) {
+            closeAccountMenu(true);
         }
     }
 });
@@ -1561,6 +1583,7 @@ document.addEventListener('keydown', (e) => {
 async function refreshPushReminderUI() {
     const push = window.RemindMePush;
     if (!currentUser || !push || !push.isSupported()) {
+        positionPushReminderPanel(false);
         pushReminderPanel.classList.add('hidden');
         return;
     }
@@ -1593,31 +1616,52 @@ async function refreshPushReminderUI() {
         pushReminderMessage.classList.remove('hidden');
     }
 
-    const nextPanelSibling = subscription
-        ? mainWorkspaceGrid.nextSibling
-        : mainWorkspaceGrid;
-    mainWorkspaceGrid.parentNode.insertBefore(pushReminderPanel, nextPanelSibling);
+    positionPushReminderPanel(Boolean(subscription));
+}
+
+function positionPushReminderPanel(belowUpload) {
+    uploadSection.classList.toggle('lg:sticky', !belowUpload);
+    uploadSection.classList.toggle('lg:top-24', !belowUpload);
+    const nextPanelSibling = belowUpload ? uploadSection.nextSibling : uploadSection;
+    pushReminderPanel.parentNode.insertBefore(pushReminderPanel, nextPanelSibling);
+}
+
+function closeAccountMenu(restoreFocus = false) {
+    accountMenuDropdown.classList.add('hidden');
+    accountMenuBtn.setAttribute('aria-expanded', 'false');
+    if (restoreFocus) accountMenuBtn.focus();
 }
 
 function updateAuthUI() {
     if (currentUser) {
         openAuthBtn.classList.add('hidden');
-        accountChip.classList.remove('hidden');
-        accountChip.classList.add('flex');
+        accountMenu.classList.remove('hidden');
         accountEmailText.textContent = currentUser.email || 'Signed in';
+        accountInitial.textContent = (currentUser.email || 'S').trim().charAt(0).toUpperCase() || 'S';
         syncStatusDot.className = 'w-2 h-2 rounded-full bg-emerald-500';
         syncModeText.textContent = 'Synced';
         refreshPushReminderUI();
     } else {
         openAuthBtn.classList.remove('hidden');
-        accountChip.classList.add('hidden');
-        accountChip.classList.remove('flex');
+        accountMenu.classList.add('hidden');
+        closeAccountMenu();
         syncStatusDot.className = 'w-2 h-2 rounded-full bg-amber-400';
         syncModeText.textContent = 'Local only';
         migrateBanner.classList.add('hidden');
+        positionPushReminderPanel(false);
         pushReminderPanel.classList.add('hidden');
     }
 }
+
+accountMenuBtn.addEventListener('click', () => {
+    const isOpen = !accountMenuDropdown.classList.contains('hidden');
+    accountMenuDropdown.classList.toggle('hidden', isOpen);
+    accountMenuBtn.setAttribute('aria-expanded', String(!isOpen));
+});
+
+document.addEventListener('click', (event) => {
+    if (!accountMenu.contains(event.target)) closeAccountMenu();
+});
 
 function setAuthMode(mode) {
     authMode = mode;
