@@ -236,6 +236,7 @@ const signOutBtn = document.getElementById('signOutBtn');
 const pushReminderPanel = document.getElementById('pushReminderPanel');
 const pushReminderMessage = document.getElementById('pushReminderMessage');
 const togglePushRemindersBtn = document.getElementById('togglePushRemindersBtn');
+const mainWorkspaceGrid = document.getElementById('mainWorkspaceGrid');
 const migrateBanner = document.getElementById('migrateBanner');
 const migrateBannerText = document.getElementById('migrateBannerText');
 const dismissMigrateBtn = document.getElementById('dismissMigrateBtn');
@@ -1591,6 +1592,11 @@ async function refreshPushReminderUI() {
         pushReminderMessage.textContent = "Could not sync this device's notification settings.";
         pushReminderMessage.classList.remove('hidden');
     }
+
+    const nextPanelSibling = subscription
+        ? mainWorkspaceGrid.nextSibling
+        : mainWorkspaceGrid;
+    mainWorkspaceGrid.parentNode.insertBefore(pushReminderPanel, nextPanelSibling);
 }
 
 function updateAuthUI() {
