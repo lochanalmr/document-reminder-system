@@ -263,6 +263,48 @@
         return saved;
     }
 
+    async function generateDocumentSummary(file, mimeType) {
+        const sb = ensureClient();
+        if (!file) throw new Error('Select a document to generate a title and notes.');
+        if (file.size > 4 * 1024 * 1024) {
+            throw new Error('Automatic summaries support files up to 4 MB.');
+        }
+
+        const { data: userData, error: userError } = await sb.auth.getUser();
+        if (userError) throw userError;
+        if (!userData.user) {
+            throw new Error('Sign in to generate a title and notes automatically.');
+        }
+
+        const fileData = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+                const result = String(reader.result || '');
+                const separator = result.indexOf(',');
+                if (separator < 0) {
+                    reject(new Error('Could not read the selected document.'));
+                    return;
+                }
+                resolve(result.slice(separator + 1));
+            };
+            reader.onerror = () => reject(reader.error || new Error('Could not read the selected document.'));
+            reader.readAsDataURL(file);
+        });
+
+        const { data, error } = await sb.functions.invoke('generate-document-summary', {
+            body: {
+                fileName: file.name,
+                mimeType: mimeType || file.type || 'application/octet-stream',
+                fileData
+            }
+        });
+        if (error) throw error;
+        if (!data || typeof data.title !== 'string' || typeof data.notes !== 'string') {
+            throw new Error('The summary service returned an invalid response.');
+        }
+        return data;
+    }
+
     async function updateDocumentMetadata(doc) {
         const sb = ensureClient();
         const { data, error } = await sb
@@ -388,6 +430,7 @@
         getSignedUrl,
         downloadFileBlob,
         uploadNewDocument,
+        generateDocumentSummary,
         updateDocumentMetadata,
         updateDocumentCompletion,
         deleteDocument,

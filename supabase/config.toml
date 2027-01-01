@@ -1,2 +1,5 @@
 [functions.send-push-reminders]
 verify_jwt = false
+
+[functions.generate-document-summary]
+verify_jwt = true

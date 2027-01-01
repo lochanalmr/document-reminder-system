@@ -190,6 +190,10 @@
                             </label>
                             <input type="text" id="docTitle" placeholder="e.g., Electricity Bill - Dec 2026"
                                    class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition">
+                            <p id="docTitleGenerationStatus" class="hidden text-xs text-indigo-600 mt-1.5 items-center gap-1.5" role="status" aria-live="polite">
+                                <span class="summary-spinner" aria-hidden="true"></span>
+                                <span>Generating title...</span>
+                            </p>
                         </div>
 
                         <!-- User-Specified Date -->
@@ -218,6 +222,10 @@
                             </label>
                             <textarea id="docNote" rows="2" placeholder="Add a short note or reference number..."
                                       class="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder-slate-400 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 focus:outline-none transition resize-none"></textarea>
+                            <p id="docNoteGenerationStatus" class="hidden text-xs text-indigo-600 mt-1.5 items-center gap-1.5" role="status" aria-live="polite">
+                                <span class="summary-spinner" aria-hidden="true"></span>
+                                <span>Generating notes...</span>
+                            </p>
                         </div>
 
                         <!-- Submit Button -->
