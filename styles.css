@@ -255,6 +255,20 @@ textarea::placeholder {
     animation: fadeIn 0.22s ease-out forwards;
 }
 
+.summary-spinner {
+    width: 0.75rem;
+    height: 0.75rem;
+    flex: 0 0 auto;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: summarySpin 0.7s linear infinite;
+}
+
+@keyframes summarySpin {
+    to { transform: rotate(360deg); }
+}
+
 @keyframes pulseRing {
     0% { box-shadow: 0 0 0 0 rgb(202 138 4 / 45%); }
     70% { box-shadow: 0 0 0 7px rgb(202 138 4 / 0%); }
